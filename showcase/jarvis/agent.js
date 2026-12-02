@@ -96,6 +96,46 @@
     }
     return lines;
   };
+  // Clean themes set bubble text in the computer's sans-serif, not on the mono grid: lines wrap by measured width and
+  // each letter sits where the line's own measure puts it.
+  const prop = () => !!window.Jarvis?.theme?.clean;
+  const PFAM = '"Jarvis UI", system-ui, -apple-system, "Segoe UI", "Jarvis Arabic", sans-serif';
+  const pfont = (px, w = 400, it = '') => `${it}${w} ${px}px ${PFAM}`;
+  // Made on first use: this file is also loaded where there is no page (the caret test).
+  let mc = null;
+  const mctx = { set font(f) { (mc ??= document.createElement('canvas').getContext('2d')).font = f; }, measureText: (t) => (mc ??= document.createElement('canvas').getContext('2d')).measureText(t) };
+  const wrapPx = (text, maxW, font) => {
+    mctx.font = font;
+    const lines = [], n = text.length;
+    let i = 0;
+    while (i <= n) {
+      let end = i, lastSpace = -1;
+      while (end < n && text[end] !== '\n') {
+        if (end > i && text[end] !== ' ' && mctx.measureText(text.slice(i, end + 1)).width > maxW) break;
+        if (text[end] === ' ') lastSpace = end;
+        end++;
+      }
+      if (end < n && text[end] !== '\n' && text[end] !== ' ' && lastSpace > i) end = lastSpace;
+      else if (end < n && end > i + 1 && /[\ud800-\udbff]/.test(text[end - 1])) end--;
+      lines.push({ start: i, s: text.slice(i, end) });
+      if (end >= n) break;
+      i = text[end] === ' ' || text[end] === '\n' ? end + 1 : end;
+    }
+    return lines;
+  };
+  // Where each letter of a line starts (and where the line ends), in px, for a font. Kept: a bubble redraws every frame.
+  const XS = new Map();
+  const xsOf = (line, font) => {
+    const key = font + '|' + line;
+    let a = XS.get(key);
+    if (!a) {
+      if (XS.size > 600) XS.clear();
+      mctx.font = font; a = new Float32Array(line.length + 1);
+      for (let j = 1; j <= line.length; j++) a[j] = mctx.measureText(line.slice(0, j)).width;
+      XS.set(key, a);
+    }
+    return a;
+  };
   // The typing caret (an index into the text) as a wrapped line and column, so it's drawn where the next letter goes.
   const caretAt = (lines, caret) => {
     let li = 0;
@@ -393,6 +433,11 @@
     // Bubble text: Martian Mono (0.7 em per letter), sized to the bubble's line grid.
     const fontPx = (t) => Math.round(CH * t * 0.64 * 2) / 2;
     const colW = (t) => fontPx(t) * 0.7 + 0.35;
+    // The sans-serif's size and base font (clean themes), and the bubble's wrap for whichever is on.
+    const propPx = (t) => Math.round(fontPx(t) * 1.12 * 2) / 2;
+    const propFont = (kind) => pfont(propPx(T()), kind === 'thought' ? 400 : 450);
+    const wrapB = (text, cols, kind) => (prop() ? wrapPx(text, cols * colW(T()), propFont(kind)) : wrap(text, cols));
+    const lineW = (line, kind) => { const a = xsOf(line, propFont(kind)); return a[a.length - 1]; };
     let TEXT_INK = '#dcfff6', TEXT_ACCENT = '#78ffe2', TEXT_NEW = '#ffffff';
     // In the clean themes the bubble is light: dark words, and a new letter comes in grey, not white.
     { const sync = (t) => { TEXT_INK = t.BUBBLE_TEXT ?? '#dcfff6'; TEXT_ACCENT = t.clean ? '#3a404a' : t.ACC; TEXT_NEW = t.clean ? '#9aa1ab' : '#ffffff'; }; if (R.theme) { sync(R.theme); R.theme.on(sync); } } // Settings > Appearance > Colour
@@ -424,7 +469,7 @@
         bb.raw = (bb.raw ?? '') + s;
         const f = R.md ? R.md.flat(bb.raw) : { s: bb.raw, sty: null };
         bb.text = f.s; bb.sty = f.sty;
-        bb.lines = wrap(bb.text, bb.kind === 'thought' ? THINK_COLS : MAX_COLS);
+        bb.lines = wrapB(bb.text, bb.kind === 'thought' ? THINK_COLS : MAX_COLS, bb.kind);
         return this;
       },
       end() { bb.ended = true; return this; },
@@ -473,10 +518,10 @@
       const maxCols = bb.kind === 'thought' ? THINK_COLS : bb.expanded ? Math.min(72, Math.floor((W - 80) / colW(t))) : MAX_COLS;
       const maxRows = bb.kind === 'thought' ? THINK_LINES : bb.expanded ? Math.max(MAX_LINES, Math.floor((H * 0.62) / (CH * t))) : MAX_LINES;
       if (bb.input) {
-        const src = bb.text ? bb.lines : wrap(bb.input.placeholder || ' ', MAX_COLS);
+        const src = bb.text ? bb.lines : wrapB(bb.input.placeholder || ' ', MAX_COLS, bb.kind);
         // A live transcript arrives in jumps, so its bubble is full width from the start and only grows down.
         let cols = bb.input.listen ? MAX_COLS : 18;
-        for (const l of src) cols = Math.max(cols, Math.min(l.s.length + 1, MAX_COLS));
+        for (const l of src) cols = Math.max(cols, Math.min(prop() ? lineW(l.s, bb.kind) / colW(t) + 1 : l.s.length + 1, MAX_COLS));
         const rows = clamp(src.length, 1, MAX_LINES);
         const meter = bb.input.listen ? (METER + 1) * k.P : 0;
         const footW = bb.input.choices ? choicesW(bb) : hintH(bb) ? G.textW(HINT, HINT_F) : 0;
@@ -484,7 +529,7 @@
       }
       const shownLines = bb.lines.filter((l) => l.start < Math.max(1, bb.shown) || l === bb.lines[0]);
       let cols = 4;
-      for (const l of (bb.expanded ? bb.lines : shownLines)) cols = Math.max(cols, Math.min(l.s.length, maxCols));
+      for (const l of (bb.expanded ? bb.lines : shownLines)) cols = Math.max(cols, Math.min(prop() ? lineW(l.s, bb.kind) / colW(t) + 0.2 : l.s.length, maxCols));
       if (bb.lines.length > 1) cols = Math.max(cols, Math.min(maxCols, 18));
       const rows = clamp(bb.expanded ? bb.lines.length : shownLines.length, 1, maxRows);
       return { cols, rows, maxRows, w: cols * colW(t) + dotsDx(bb), h: rows * CH * t };
@@ -611,6 +656,7 @@
     const drawBubble = (ctx, bb) => {
       const fade = bb.closing ? clamp(1 - bb.closing / 0.3, 0, 1) : clamp(bb.age / 0.22, 0, 1);
       const f = (bb.frame = bubbleBox(bb));
+      if (bb.quiet) return; // its words are shown as the pill at the bottom of the screen instead
       if (fade <= 0 || f.w < 12 || f.h < 10) return;
       const P = k.P, tip = [bb.tail.x.x, bb.tail.y.x], side = TAIL_SIDE[bb.side] ?? 'bottom', across = side === 'top' || side === 'bottom';
       const speechTail = 1 - bb.cloud.x;
@@ -694,7 +740,7 @@
     const drawText = (ctx, env, bb) => {
       const ph = bb.input && !bb.text;
       const fr = bb.frame;
-      if (!fr || (!bb.text && !bb.input)) return;
+      if (!fr || bb.quiet || (!bb.text && !bb.input)) return;
       const P = k.P, t = T(), dpr = env.dpr || 1, cw = colW(t), lh = CH * t;
       const fade = bb.closing ? clamp(1 - bb.closing / 0.25, 0, 1) : clamp((bb.age - 0.08) / 0.2, 0, 1);
       if (fade <= 0 || bb.pop.x < 0.6) return;
@@ -705,19 +751,19 @@
       tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       tctx.clearRect(0, 0, iw + 2, ih + 2);
       const dim = bb.kind === 'thought' || (ph && !bb.input.choices);
-      const lines = ph ? wrap(bb.input.placeholder || '', MAX_COLS) : bb.lines;
+      const lines = ph ? wrapB(bb.input.placeholder || '', MAX_COLS, bb.kind) : bb.lines;
       const s0 = ph ? 0 : bb.scroll.x, first = Math.max(0, Math.floor(s0)), last = Math.min(lines.length - 1, first + bb.rows);
       const shown = ph ? 1e9 : Math.floor(bb.shown);
       const shownLines = lines.filter((l) => l.start < shown).length;
       const fadeTop = s0 > 0.02, fadeBot = s0 + bb.rows < shownLines - 0.02;
       // Real type, not LED dots: crisp at any size, so a long answer stays easy to read.
-      const fpx = fontPx(t), base = bb.kind === 'thought' ? 400 : 500, md = R.md;
+      const PR = prop(), fpx = PR ? propPx(t) : fontPx(t), base = PR ? (bb.kind === 'thought' ? 400 : 450) : bb.kind === 'thought' ? 400 : 500, md = R.md;
       const fonts = new Map();
       const fontFor = (st) => {
         let f = fonts.get(st);
         if (!f) {
           const w = st & (md?.BOLD ?? 0) ? 700 : base, it = st & (md?.ITAL ?? 0) ? 'italic ' : '';
-          f = `${it}${w} ${fpx}px "Martian Mono", "Jarvis Arabic", Menlo, ui-monospace, monospace`; fonts.set(st, f);
+          f = PR ? pfont(fpx, w, it) : `${it}${w} ${fpx}px "Martian Mono", "Jarvis Arabic", Menlo, ui-monospace, monospace`; fonts.set(st, f);
         }
         return f;
       };
@@ -743,12 +789,14 @@
           }
           continue;
         }
+        const xs = PR ? xsOf(line.s, fontFor(0)) : null;
         for (let j = 0; j < line.s.length; j++) {
           const idx = line.start + j;
           if (idx >= shown) break;
+          const cx = xs ? xs[j] : j * cw, cwj = xs ? xs[j + 1] - xs[j] : cw;
           if (line.s[j] === ' ') {
             // A link's underline runs on under the spaces between its words.
-            if (R.md && (bb.sty?.[idx] ?? 0) & R.md.LINK && (bb.sty?.[idx + 1] ?? 0) & R.md.LINK) { tctx.fillStyle = TEXT_ACCENT; tctx.fillRect(j * cw, cy + lh * 0.36, cw, Math.max(1, t * 0.4)); }
+            if (R.md && (bb.sty?.[idx] ?? 0) & R.md.LINK && (bb.sty?.[idx + 1] ?? 0) & R.md.LINK) { tctx.fillStyle = TEXT_ACCENT; tctx.fillRect(cx, cy + lh * 0.36, cwj, Math.max(1, t * 0.4)); }
             continue;
           }
           const em = emojiAt(line.s, j);
@@ -757,11 +805,11 @@
           // in place: a little hop per letter made the line being read shake while it streamed in.
           const st = ph ? 0 : bb.sty?.[idx] ?? 0, f = fontFor(st);
           if (f !== curFont) { tctx.font = f; curFont = f; }
-          const age = ph ? 9 : now - (bb.at[idx] ?? 0), x = j * cw + (em ? cw * 0.15 : 0), y = cy;
+          const age = ph ? 9 : now - (bb.at[idx] ?? 0), x = cx + (em && !xs ? cw * 0.15 : 0), y = cy;
           const marked = md && st & (md.CODE | md.LINK);
           tctx.fillStyle = age < 0.12 ? TEXT_NEW : marked ? accent : ink;
           tctx.fillText(ch, x, y);
-          if (md && st & md.LINK) tctx.fillRect(x, cy + lh * 0.36, cw, Math.max(1, t * 0.4));
+          if (md && st & md.LINK) tctx.fillRect(x, cy + lh * 0.36, em && xs ? xs[j + em.n] - xs[j] : cwj, Math.max(1, t * 0.4));
           if (em) j += em.n - 1;
         }
       }
@@ -770,9 +818,9 @@
         // caret where the next letter goes (or at the start, over the placeholder)
         let li = 0, col = 0;
         if (bb.text) ({ li, col } = caretAt(bb.lines, bb.input.caret ?? bb.text.length));
-        if (col >= bb.cols) col = bb.cols - 1;
-        const cy = (li - s0) * lh;
-        if (cy > -1 && cy < ih) { tctx.fillStyle = css(HOT); tctx.fillRect(col * cw + 0.5, cy + lh * 0.15, Math.max(1.5, t * 0.8), lh * 0.7); }
+        if (!PR && col >= bb.cols) col = bb.cols - 1;
+        const cy = (li - s0) * lh, carX = PR ? (lines[li] && !ph ? xsOf(lines[li].s, fontFor(0))[col] ?? 0 : 0) : col * cw;
+        if (cy > -1 && cy < ih) { tctx.fillStyle = PR ? TEXT_INK : css(HOT); tctx.fillRect(carX + 0.5, cy + lh * 0.15, Math.max(1.5, t * 0.8), lh * 0.7); }
       }
       // Clip to the frame as it is this instant: it may still be growing, or shrinking away on close.
       const cx1 = fr.x + fr.w - padX(bb) + 2, cy1 = fr.y + fr.h - padY(bb) - (bb.input?.listen ? (METER + 1) * P : 0) - footH(bb) + 2;
@@ -998,18 +1046,23 @@
         const bb = b;
         bb.input = { placeholder: opts.placeholder ?? 'Listening…', focused: true, caretAt: now, listen: true, level: 0, target: 0, levels: [], processing: false };
         bb.wait = 0;
+        // The orb in a clean theme: its listening shape says the mic is open, and your words go to a pill at the
+        // bottom of the screen, so no bubble is drawn.
+        const pill = prop() && k.vector && R.ink?.heard ? R.ink : null;
+        bb.quiet = !!pill;
         k.S('listen');
         return {
           set(text) {
+            pill?.heard(text);
             let i = 0;
             while (i < text.length && i < bb.text.length && text[i] === bb.text[i]) i++;
             for (let j = i; j < text.length; j++) bb.at[j] = now;
-            bb.text = text; bb.sty = null; bb.lines = wrap(text, MAX_COLS); bb.shown = text.length;
+            bb.text = text; bb.sty = null; bb.lines = wrapB(text, MAX_COLS, bb.kind); bb.shown = text.length;
             return this;
           },
           level(v) { bb.input.target = clamp(v, 0, 1); return this; },
           processing() { bb.input.processing = true; return this; },
-          close() { if (b === bb) close(bb); },
+          close() { if (b === bb) close(bb); if (pill) setTimeout(() => pill.heard(''), 2600); },
           get open() { return b === bb && !bb.closing; },
           get closed() { return h.closed; },
         };
@@ -1034,7 +1087,7 @@
             const prev = bb.text.length;
             if (v.length > prev) { k.S('key', 0.9 + Math.random() * 0.25); k.sq.kick(1.2); typedAt = now; }
             else if (v.length < prev) k.S('tick');
-            bb.text = v; bb.sty = null; bb.lines = wrap(v, MAX_COLS); bb.shown = v.length;
+            bb.text = v; bb.sty = null; bb.lines = wrapB(v, MAX_COLS, bb.kind); bb.shown = v.length;
             for (let i = prev; i < v.length; i++) bb.at[i] = now;
             bb.input.caretAt = now;
             return this;

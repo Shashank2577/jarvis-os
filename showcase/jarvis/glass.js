@@ -49,7 +49,7 @@
     p.moveTo(x + k, y); side('top'); p.arcTo(r, y, r, b, k); side('right'); p.arcTo(r, b, x, b, k); side('bottom'); p.arcTo(x, b, x, y, k); side('left'); p.arcTo(x, y, r, y, k); p.closePath();
     return p;
   }
-  const steppedPath = (x, y, w, h, c, tail) => { if (CLEAN) return roundPath(x, y, w, h, c, tail); const p = new Path2D(); stepped(x, y, w, h, c, tail).forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); p.closePath(); return p; };
+  const steppedPath = (x, y, w, h, c, tail) => { if (CLEAN) return roundPath(x, y, w, h, c, null); /* clean: no tail, the bubble sits beside the orb */ const p = new Path2D(); stepped(x, y, w, h, c, tail).forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); p.closePath(); return p; };
 
   // Dark glass with a soft shadow, the accent edge with its glow, and a glint along the top.
   function chrome(c, x, y, w, h, o = {}) {

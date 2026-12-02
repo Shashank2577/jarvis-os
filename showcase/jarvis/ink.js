@@ -226,10 +226,28 @@
     return { Lf, Rt, hw };
   }
   const colorOf = (m, color) => { const rc = m.recolor; return rc && now() - rc < 0.5 ? mixHex(m.color0, color, (now() - rc) / 0.5) : color; };
+  // Points every `gap` px along a path.
+  function dotsAlong(pts, gap) {
+    const out = [pts[0]]; let need = gap;
+    for (let i = 1; i < pts.length; i++) {
+      let [ax, ay] = pts[i - 1]; const [bx, by] = pts[i]; let seg = Math.hypot(bx - ax, by - ay);
+      while (seg >= need) { const u = need / seg; ax += (bx - ax) * u; ay += (by - ay) * u; out.push([ax, ay]); seg -= need; need = gap; }
+      need -= seg;
+    }
+    return out;
+  }
   function pen(base, lit, m, pts, p, color, o = {}) {
     if (p <= 0 || !pts || pts.length < 2) return;
     if (p < 1) touch(0.1);
     const key = o.key || 'o', w = o.w || 3.6;
+    // With the orb in a clean theme, a stroke is a line of its dots: one material for everything it draws.
+    if (CLEAN && orbStyle()) {
+      const ds = (m.__ds ??= {})[key]?.src === pts ? m.__ds[key] : (m.__ds[key] = { src: pts, at: dotsAlong(pts, Math.max(4.5, w * 1.5)) });
+      const n = Math.max(1, Math.round(ds.at.length * clamp(p, 0, 1))), r = Math.max(1.1, w * 0.36);
+      base.save(); base.fillStyle = EDGE; for (let i = 0; i < n; i++) { base.beginPath(); base.arc(ds.at[i][0], ds.at[i][1], r + 1.1, 0, 6.2832); base.fill(); } base.restore();
+      lit.save(); lit.fillStyle = colorOf(m, color); for (let i = 0; i < n; i++) { lit.beginPath(); lit.arc(ds.at[i][0], ds.at[i][1], r, 0, 6.2832); lit.fill(); } lit.restore();
+      return;
+    }
     const ol = (m.__ol ??= {})[key]?.src === pts ? m.__ol[key] : (m.__ol[key] = { src: pts, ...outline(pts, w) });
     const k = Math.max(1, Math.round((pts.length - 1) * clamp(p, 0, 1)));
     const body = new Path2D(); body.moveTo(ol.Lf[0][0], ol.Lf[0][1]);
@@ -665,6 +683,7 @@
           if (o.title && !CLEAN) typed(b, ellipsize(String(o.title).toLowerCase(), w - 206, `500 10px ${MONO}`), x + w / 2, y + 17, `500 10px ${MONO}`, DIM, (t - this.done) / 0.4, { anchor: 'middle' });
           // pin: a pixel pushpin with the full-screen and close buttons, drawn like them; pinned, it sits on a lit tile
           // (the filled-button look), so the state shows by shape as well as colour. The card stays until its ×.
+          if (CLEAN) { b.save(); b.globalAlpha *= this.hoverPin || this.hoverSave || this.hoverFull || this.hoverClose ? 1 : 0.38; }
           pinIcon(b, x + w - 70, y + 13, this);
           // save as image: a pixel arrow down into a tray, left of the pin
           { const sx = x + w - 95, sy = y + 13; b.fillStyle = this.hoverSave ? HOT : this.saved && now() - this.saved < 1.2 ? ACC : DIM;
@@ -679,6 +698,7 @@
           // close: a small pixel ×
           const cx = x + w - 18, cy = y + 13, hot = this.hoverClose;
           b.fillStyle = hot ? HOT : DIM; for (let k = -3; k <= 3; k++) { b.fillRect(cx + k - 1, cy + k - 1, 2, 2); b.fillRect(cx + k - 1, cy - k - 1, 2, 2); }
+          if (CLEAN) b.restore();
         }
         // A last guard: nothing inside a card is drawn outside it.
         for (const c of [b, l]) { c.save(); c.beginPath(); c.rect(x + 2, y + bar + 1, w - 4, h - bar - 3); c.clip(); }
@@ -701,6 +721,14 @@
     });
     // Taller insides (a list that got an item): the card grows, up to the screen's height and then it scrolls, and moves
     // up if it would run off the bottom.
+    // With the orb, a card first appears as its dots: they leave the orb and take up the card's outline as it opens.
+    if (orbStyle() && !reduced() && R.orb?.flock) {
+      const N = clamp(Math.round((w + h) / 9), 28, 90), per = 2 * (w + h);
+      R.orb.flock(N, (i) => {
+        const d = (i / N) * per, q = d < w ? [x + d, y] : d < w + h ? [x + w, y + d - w] : d < 2 * w + h ? [x + w - (d - w - h), y + h] : [x, y + h - (d - 2 * w - h)];
+        const r = xf(c, [q[0], q[1], 0, 0]); return [r[0], r[1]];
+      }, { dur: 0.6, hold: 0.05 });
+    }
     c.grow = (nh) => {
       full = nh; h = Math.min(nh, maxCardH()); c.h = h; c.scrollMax = Math.max(0, full - h); c.sy = Math.min(c.sy, c.scrollMax);
       if (c.p >= 1) c.ch = h;
@@ -1986,7 +2014,7 @@
     capSkin(); window.Jarvis.theme?.on(capSkin); }
   const mountCap = () => document.body.appendChild(cap);
   if (document.body) mountCap(); else document.addEventListener('DOMContentLoaded', mountCap);
-  const caption = { show(text) { cap.style.bottom = `${(R.safe?.bottom ?? 0) + 18}px`; cap.textContent = text; cap.style.opacity = text ? '1' : '0'; }, hide() { cap.style.opacity = '0'; } };
+  const caption = { show(text) { cap.style.bottom = `${(R.safe?.bottom ?? 0) + 18}px`; cap.textContent = text; cap.style.color = TEXT; cap.style.opacity = text ? '1' : '0'; }, hide() { cap.style.opacity = '0'; } };
 
   // ---------------------------------------------------------------- pacing: each line on the voice clock
   // Spoken lines: the marks are released across the line from when its audio starts (voice-out.js learns how many
@@ -2403,6 +2431,8 @@
     // Pinned cards stay put on purpose: they don't count, so Esc still sends Jarvis away with one up.
     get busy() { return G.playing || marks.some((m) => m.alive && !m.pinned); },
     get playing() { return G.playing; },
+    /** What the user is saying, as a quiet pill at the bottom of the screen ('' takes it away). Clean themes with the orb. */
+    heard(text) { if (text) { caption.show(`\u201c${text}\u201d`); cap.style.color = DIM; } else if (!G.playing) caption.hide(); },
     // Marks still on the real screen (frames, loops, arrows, labels): unlike cards they have no close button.
     get loose() { return marks.some((m) => m.alive && m.screen && !m.leaving); },
     // Resolves once nothing is being drawn (at once if nothing is).

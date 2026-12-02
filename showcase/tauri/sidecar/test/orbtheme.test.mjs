@@ -125,3 +125,13 @@ assert.match(src('jarvis/orb.js'), /flock\(n, at, o = \{\}\)/);
 assert.match(src('jarvis/agent.js'), /k\.form !== 'cursor' && !k\.vector/, 'the orb keeps its body while it draws');
 assert.equal(T.BUBBLE_TEXT, '#14161a', 'clean themes: light bubbles with dark words');
 console.log('themes ok');
+
+// --- the study's design, the rest: sans-serif bubbles, dotted strokes, every card from the orb, the spoken-words pill
+{ const agentJs = src('jarvis/agent.js'), inkJs = src('jarvis/ink.js');
+  assert.match(agentJs, /const wrapB = \(text, cols, kind\) => \(prop\(\) \? wrapPx\(/, 'clean themes wrap bubble text by measured width');
+  assert.match(agentJs, /const pill = prop\(\) && k\.vector && R\.ink\?\.heard/, 'with the orb, your words go to the pill');
+  assert.match(inkJs, /if \(CLEAN && orbStyle\(\)\) \{\n      const ds = /, 'strokes are lines of dots with the orb');
+  assert.match(inkJs, /a card first appears as its dots/);
+  assert.match(inkJs, /heard\(text\) \{/);
+  assert.match(src('jarvis/glass.js'), /roundPath\(x, y, w, h, c, null\)/, 'clean bubbles have no tail'); }
+console.log('study design ok');
