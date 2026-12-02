@@ -702,7 +702,12 @@
         }
         // A last guard: nothing inside a card is drawn outside it.
         for (const c of [b, l]) { c.save(); c.beginPath(); c.rect(x + 2, y + bar + 1, w - 4, h - bar - 3); c.clip(); }
-        try { inner.call(this, b, l, t, x, y + bar - this.sy, t - this.done); } finally { b.restore(); l.restore(); }
+        // With the orb, what is inside arrives as dots first (build, below): hidden while they fly, then it fades in
+        // under them. What is drawn later (a flow's next link, a step of working) gets its dots as it appears.
+        const veil = this.veil ? clamp((t - this.veil) / 0.35, 0, 1) : 1;
+        if (veil < 1) { touch(0.2); b.globalAlpha *= veil; l.globalAlpha *= veil; }
+        try { if (veil > 0) inner.call(this, b, l, t, x, y + bar - this.sy, t - this.done); } finally { b.restore(); l.restore(); }
+        if (this.feed > t && veil >= 1 && t >= (this.fed ?? 0)) { this.fed = t + 0.22; send(thin(sample(t - this.done), 140), 0.5, 0.12); }
         if (this.scrollMax > 0) {
           const top = y + bar + 6, len = h - bar - 12, th = Math.max(18, (len * h) / full), ty = top + (len - th) * (this.sy / this.scrollMax);
           b.fillStyle = rgba(ACC, 0.15); b.fillRect(x + w - 7, top, 2, len);
@@ -719,6 +724,42 @@
         return [...more, ...out, { rect: [x, y, w, h], kind: 'card', part: m.part }];
       },
     });
+    // The orb's build. The inside of the card is drawn once off screen and read back: every lit cell of a 4 px grid is
+    // a place for a dot, and the orb's dots fly out to them (orb.flock), so the card's own content is what they form.
+    // `cells` remembers the places already given a dot, so a later look finds only what is new. A picture from another
+    // site can't be read back; then there are no dots and the card shows as it always did.
+    const BUILD = 0.95, STEP = 4, cells = new Set();
+    let off = null;
+    const sample = (age) => {
+      try {
+        const cw = Math.ceil(w), ch = Math.ceil(h - bar);
+        if (cw < 8 || ch < 8) return [];
+        off ??= document.createElement('canvas');
+        if (off.width !== cw || off.height !== ch) { off.width = cw; off.height = ch; }
+        const g = off.getContext('2d', { willReadFrequently: true });
+        g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, cw, ch); g.save(); g.translate(-x, -(y + bar));
+        try { inner.call(c, g, g, now(), x, y + bar - c.sy, age); } finally { g.restore(); }
+        const d = g.getImageData(0, 0, cw, ch).data, out = [];
+        for (let py = 0; py + STEP <= ch; py += STEP) for (let px = 0; px + STEP <= cw; px += STEP) {
+          let lit = 0;
+          for (let j = 0; j < STEP; j++) for (let i = 0; i < STEP; i++) if (d[((py + j) * cw + px + i) * 4 + 3] > 70) lit++;
+          const key = (py + c.sy) * 8192 + px;
+          if (lit >= 3 && !cells.has(key)) { cells.add(key); out.push([px + STEP / 2, py + STEP / 2]); }
+        }
+        return out;
+      } catch { return []; }
+    };
+    // No more than `max` of them, spread evenly over what was found.
+    const thin = (pts, max) => { if (pts.length <= max) return pts; const k = pts.length / max; return Array.from({ length: max }, (_, i) => pts[Math.floor(i * k)]); };
+    const send = (pts, dur, hold) => { if (pts.length) R.orb.flock(pts.length, (i) => { const r = xf(c, [x + pts[i][0], y + bar + pts[i][1], 0, 0]); return [r[0], r[1]]; }, { dur, hold }); };
+    const build = async () => {
+      if (o.build === false || !orbStyle() || reduced() || !R.orb?.flock) return;
+      const pts = thin(sample(99), 520);
+      c.feed = now() + 9;
+      if (pts.length < 12) return;
+      send(pts, BUILD, 0.3); c.veil = now() + BUILD - 0.15; touch(BUILD + 1);
+      await sleep((BUILD - 0.15) * 1000);
+    };
     // Taller insides (a list that got an item): the card grows, up to the screen's height and then it scrolls, and moves
     // up if it would run off the bottom.
     // With the orb, a card first appears as its dots: they leave the orb and take up the card's outline as it opens.
@@ -739,6 +780,7 @@
     await fly(x, y); sfx('expand');
     await tween(0.45, (u) => { const e = ease(u); c.cw = w * e; c.ch = h * e; penApi()?.set?.(x + c.cw * k, y + c.ch * k); });
     c.p = 1; c.done = now(); touch(1.5); syncClearAll();
+    await build();
     if (m.card_size === 'full' && !c.full) await toggleFull(c);
     if (m.tie?.rect) { const T = locRect(m.tie.rect), C = [x, y, w, h], tc = [T[0] + T[2] / 2, T[1] + T[3] / 2]; await arrow(m.part, edgeToward(T, [x + w / 2, y + h / 2], 6), edgeToward(C, tc, 6), { bend: -0.2, screen: false }); }
     return c;
@@ -1365,7 +1407,7 @@
         if (CLEAN) typed(b, vals[i], x + w - 16, mid + 4, TD, TEXT, (a - 0.1) / 0.25, { anchor: 'end' });
         else if (u >= 1) typed(b, vals[i], bx0 + full + 8, mid + 4, TD1, TEXT, (a - 0.5) / 0.25);
       });
-    }, { title: m.title || 'bars' });
+    }, { title: m.title || 'bars', build: false });
     if (!CLEAN) {
       const [x, y] = [markBox(c)[0] + 4, markBox(c)[1] + 4 + 26];
       await trace(axis.map(([px, py]) => [px + x, py + y]), 0.4, (e) => (ax = e));

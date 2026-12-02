@@ -132,6 +132,13 @@ console.log('themes ok');
   assert.match(agentJs, /const pill = prop\(\) && k\.vector && R\.ink\?\.heard/, 'with the orb, your words go to the pill');
   assert.match(inkJs, /if \(CLEAN && orbStyle\(\)\) \{\n      const ds = /, 'strokes are lines of dots with the orb');
   assert.match(inkJs, /a card first appears as its dots/);
+  // Every card's content is built from the orb's dots: read back off screen, flown to, then faded in under them.
+  assert.match(inkJs, /const pts = thin\(sample\(99\), 520\);/, 'the content is sampled for dots');
+  assert.match(inkJs, /if \(o\.build === false \|\| !orbStyle\(\) \|\| reduced\(\) \|\| !R\.orb\?\.flock\) return;/, 'only with the orb, and not with reduced motion');
+  assert.match(inkJs, /await build\(\);/, 'a card waits for its dots');
+  assert.match(inkJs, /if \(veil > 0\) inner\.call\(this, b, l, t, x, y \+ bar - this\.sy, t - this\.done\)/, 'hidden while they fly');
+  assert.match(inkJs, /send\(thin\(sample\(t - this\.done\), 140\), 0\.5, 0\.12\)/, 'what is drawn later gets its dots too');
+  assert.match(inkJs, /title: m\.title \|\| 'bars', build: false/, 'bars keep their own build');
   assert.match(inkJs, /heard\(text\) \{/);
   assert.match(src('jarvis/glass.js'), /roundPath\(x, y, w, h, c, null\)/, 'clean bubbles have no tail'); }
 console.log('study design ok');
