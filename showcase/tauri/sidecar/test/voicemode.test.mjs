@@ -39,14 +39,16 @@ const side = src('../sidekick.mjs'), panel = src('../../../panel/panel.js');
 assert.match(side, /voiceMode: DEFAULT_VOICE_MODE/);
 assert.match(side, /liveVoice: null/);
 assert.match(side, /liveModel: DEFAULT_LIVE_MODEL/);
-const branch = side.match(/\/\^voicemode_\(classic\|live\)\$\/\.test\(id\)\)[^\n]*/)?.[0] ?? '';
+const branch = side.match(/\/\^voicemode_\(classic\|live\|handsfree\)\$\/\.test\(id\)\)[^\n]*/)?.[0] ?? '';
 assert.match(branch, /switchVoiceMode\(id\.slice\(10\)\)/, 'the menu pick goes through switchVoiceMode');
 const sw = side.slice(side.indexOf('function switchVoiceMode(mode)'), side.indexOf('\n}\n', side.indexOf('function switchVoiceMode(mode)')));
-assert.match(sw, /setVoiceMode\(config, mode\)/);
+assert.match(sw, /setVoicePick\(config, mode\)/); // classic, live (Gemini) or handsfree (Deepgram): test/handsfree.test.mjs
 assert.match(sw, /saveConfig\(\)/);
 assert.match(sw, /menu\(\)/);
 assert.match(side, /voiceMode: voiceModeOf\(config\)/, 'panelState reports the active mode');
-assert.match(panel, /picks\('Voice mode', \[\['classic', 'Classic'\], \['live', 'Live'\]\], state\.voiceMode/);
+assert.match(panel, /picks\('Voice mode', \[\['classic', 'Classic'\], \['live', 'Live'\], \['handsfree', 'Hands-free'\]\], mode,/);
+assert.match(panel, /const mode = state\.voicePick \?\? state\.voiceMode \?\? 'classic'/);
+assert.match(side, /voicePick: voicePickOf\(config\)/, 'panelState reports the pick');
 assert.match(panel, /act\(`voicemode_\$\{x\}`\)/);
 // Setup's "Give me a brain" step asks Classic or Live first: the pick goes through switchVoiceMode, obState reports it,
 // Live opens the Gemini key field (and Continue needs that key), and Classic's sign-in row has a Gemini card.

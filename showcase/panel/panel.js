@@ -775,17 +775,30 @@
       ) : null,
     ];
   }
-  const TTS_NAMES = { fish: 'Fish Audio', gemini: 'Gemini', voicestudio: 'VoiceStudio' };
+  const TTS_NAMES = { fish: 'Fish Audio', gemini: 'Gemini', deepgram: 'Deepgram', voicestudio: 'VoiceStudio' };
   function speakingPage() {
     // The service that speaks, each with its own key: Fish Audio's voice is the look's and it has models to pick
-    // from; Gemini has a list of voices and two models; VoiceStudio runs on this computer and needs no key.
+    // from; Gemini has a list of voices and two models; Deepgram has a list of voices; VoiceStudio runs on this
+    // computer and needs no key.
     const tts = TTS_NAMES[state.tts] ? state.tts : 'fish', T = TTS_NAMES[tts], local = tts === 'voicestudio', hasKey = local || !!state[`${tts}Key`];
     // Gemini can speak with the key the AI already has (the Model page), until the voice gets one of its own.
     const shared = tts === 'gemini' && hasKey && !!state.geminiShared;
+    const mode = state.voicePick ?? state.voiceMode ?? 'classic'; // classic, live (Gemini) or handsfree (Deepgram)
     return [
       group('Voice mode', 'How I talk with you.', null,
-        picks('Voice mode', [['classic', 'Classic'], ['live', 'Live']], state.voiceMode ?? 'classic', (x) => act(`voicemode_${x}`), 'voicemode',
-          { classic: 'I listen, think, then speak, one sentence at a time.', live: 'A hands-free Gemini Live call: talk over me any time.' })),
+        picks('Voice mode', [['classic', 'Classic'], ['live', 'Live'], ['handsfree', 'Hands-free']], mode, (x) => {
+          if (x === 'handsfree' && !state.deepgramKey) { ui.key = 'deepgram'; note('Add a Deepgram key to talk hands-free.'); } // its key field opens with it
+          act(`voicemode_${x}`);
+        }, 'voicemode',
+          { classic: 'Hold the talk keys. I listen, think, then speak, one sentence at a time.', live: 'A hands-free Gemini Live call: talk over me any time. Gemini does the thinking.',
+            handsfree: 'Tap once, then just talk: Deepgram hears when you have finished, and the model you picked answers. Talk over me any time. Your microphone is sent to Deepgram while the call is open.' }),
+        // Hands-free listens with a Deepgram key even while another service speaks: its key row is here then.
+        mode === 'handsfree' && tts !== 'deepgram' ? el('div', { className: 'setting' },
+          el('span', {}, 'Deepgram key', el('small', { textContent: state.deepgramKey ? `Saved in ${where()}` : 'Needed for hands-free' })),
+          el('span', { className: 'row-btns' },
+            link(ui.key === 'deepgram' ? 'Cancel' : state.deepgramKey ? 'Change' : 'Add', () => toggleKey('deepgram'), { k: 'addkey:deepgram', aria: state.deepgramKey ? 'Change the Deepgram key' : 'Add a Deepgram key' }),
+            state.deepgramKey && ui.key !== 'deepgram' ? armed('Remove', 'Confirm', 'deepgramkey-remove', 'deepgramkey_remove', 'Remove the Deepgram key') : null)) : null,
+        mode === 'handsfree' && tts !== 'deepgram' ? keyForm('deepgram', 'Deepgram', (key) => send({ type: 'panel_deepgramkey', key, only: true })) : null),
       group('Spoken replies', 'Hear me as well as read me.', null,
         picks('Replies', [['text', 'Text only'], ['voice', 'Voice and text']], state.replies, (x) => {
           if (x === 'voice' && !hasKey) { ui.key = tts; render(`key-${tts}`); note(`Add a ${T} key to hear me talk.`); return; }
@@ -795,7 +808,7 @@
         picks('Voice provider', Object.entries(TTS_NAMES), tts, (x) => {
           if (x !== 'voicestudio' && !state[`${x}Key`]) { ui.key = x; note(`Add a ${TTS_NAMES[x]} key to hear me talk.`); } // its key field opens with it
           act(`tts:${x}`);
-        }, 'tts', { fish: 'A voice for each look, acted out with feeling. Billed to your Fish Audio account.', gemini: "Google's voices: pick one of 30. Billed to your Google AI Studio account.", voicestudio: 'The free VoiceStudio app on this computer, in the engine and voices you set up there. Nothing leaves your computer.' }),
+        }, 'tts', { fish: 'A voice for each look, acted out with feeling. Billed to your Fish Audio account.', gemini: "Google's voices: pick one of 30. Billed to your Google AI Studio account.", deepgram: "Deepgram's Aura voices: pick one of 10. Billed to your Deepgram account (new accounts come with free credit).", voicestudio: 'The free VoiceStudio app on this computer, in the engine and voices you set up there. Nothing leaves your computer.' }),
         local ? el('div', { className: 'reveal', 'data-anim': 'studio' }, studioRows()) : null,
         local ? el('div', { className: 'reveal', 'data-anim': 'studio-speak' },
           el('p', { className: 'sub', textContent: 'How much it speaks' }),
@@ -806,6 +819,12 @@
           el('span', { className: 'px field select' },
             el('select', { 'aria-label': 'Gemini voice', 'data-k': 'geminivoice', on: { change: (e) => act(`geminivoice:${e.target.value}`) } },
               state.geminiVoices.map((g) => el('option', { value: g.id, textContent: `${g.id} · ${g.style}`, selected: g.id === state.geminiVoice })))),
+        ) : null,
+        tts === 'deepgram' && hasKey && state.deepgramVoices?.length ? el('div', { className: 'reveal', 'data-anim': 'deepgram-voice' },
+          el('p', { className: 'sub', textContent: `Voice for ${state.name}` }),
+          el('span', { className: 'px field select' },
+            el('select', { 'aria-label': 'Deepgram voice', 'data-k': 'deepgramvoice', on: { change: (e) => act(`deepgramvoice:${e.target.value}`) } },
+              state.deepgramVoices.map((g) => el('option', { value: g.id, textContent: `${g.name} · ${g.style}`, selected: g.id === state.deepgramVoice })))),
         ) : null,
         tts === 'gemini' && hasKey && state.geminiModels?.length ? el('div', { className: 'reveal', 'data-anim': 'gemini-model' },
           el('p', { className: 'sub', textContent: 'Voice model' }),
@@ -1372,7 +1391,10 @@
       size: 'default', sizes: [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']],
       replies: 'voice', fishKey: true, fishModel: 'drama-3', fishFree: false,
       // ?tts=gemini: Gemini as the voice, its key saved.
-      tts: new URLSearchParams(location.search).get('tts') === 'gemini' ? 'gemini' : 'fish', geminiKey: new URLSearchParams(location.search).get('tts') === 'gemini', geminiVoice: 'Kore',
+      tts: ['gemini', 'deepgram'].includes(q.get('tts')) ? q.get('tts') : 'fish', geminiKey: q.get('tts') === 'gemini', geminiVoice: 'Kore',
+      // ?tts=deepgram: Deepgram speaks; ?handsfree: the hands-free voice mode (&nokey: before its Deepgram key is added).
+      voicePick: q.has('handsfree') ? 'handsfree' : 'classic', deepgramKey: (q.get('tts') === 'deepgram' || q.has('handsfree')) && !q.has('nokey'), deepgramVoice: 'aura-2-thalia-en',
+      deepgramVoices: [['aura-2-thalia-en', 'Thalia', 'Clear, confident'], ['aura-2-draco-en', 'Draco', 'British, warm']].map(([id, name, style]) => ({ id, name, style })),
       geminiVoices: [['Zephyr', 'Bright'], ['Puck', 'Upbeat'], ['Charon', 'Informative'], ['Kore', 'Firm']].map(([id, style]) => ({ id, style })),
       // &shared: speaking with the AI's Gemini key, none saved for the voice.
       geminiShared: new URLSearchParams(location.search).has('shared'), geminiModel: 'gemini-3.8-flash-lite-tts',
@@ -1435,6 +1457,7 @@
       if (args.msg?.type === 'copy_problem') setTimeout(() => window.__panel({ kind: 'copied', which: 'problem', ok: q.get('copy') !== 'fail' }), 150);
       const id = args.msg?.id ?? '';
       if (id.startsWith('size:')) { s.size = id.slice(5); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
+      if (id.startsWith('voicemode_')) { s.voicePick = id.slice(10); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id.startsWith('tts:')) { s.tts = id.slice(4); s.studio = s.tts === 'voicestudio' ? STUDIO[q.get('studio')] ?? STUDIO.on : null; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id.startsWith('studiovoice:') && s.studio) { s.studio.voice = id.slice(12) === 'default' ? null : id.slice(12); setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }
       if (id === 'secondbrainclear') { s.secondBrain = { saved: null, using: null, missing: false, found: [] }; setTimeout(() => window.__panel({ kind: 'state', state: s }), 120); }

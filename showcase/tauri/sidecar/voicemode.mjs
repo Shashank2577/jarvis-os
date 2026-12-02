@@ -23,3 +23,21 @@ export function setLiveVoice(config, voice, voices) {
   config.liveVoice = voice;
   return true;
 }
+
+// Live has two engines: 'gemini' (a Gemini Live call, speech to speech) and 'deepgram' (hands-free: Deepgram hears and
+// finds the end of your turn, the Classic brain answers, the picked voice speaks). Stored as liveEngine beside
+// voiceMode 'live', so the tap-to-call chord, the call mic and Esc work the same for both.
+export const LIVE_ENGINES = ['gemini', 'deepgram'];
+export const liveEngineOf = (config) => (config?.liveEngine === 'deepgram' ? 'deepgram' : 'gemini');
+
+// What Settings shows as the voice mode: 'classic', 'live' (Gemini) or 'handsfree' (Deepgram).
+export const VOICE_PICKS = ['classic', 'live', 'handsfree'];
+export const voicePickOf = (config) => (voiceModeOf(config) !== 'live' ? 'classic' : liveEngineOf(config) === 'deepgram' ? 'handsfree' : 'live');
+
+// Sets the mode and, for a Live one, its engine; false (nothing changed) for a value that is not a pick.
+export function setVoicePick(config, pick) {
+  if (!VOICE_PICKS.includes(pick)) return false;
+  config.voiceMode = pick === 'classic' ? 'classic' : 'live';
+  if (pick !== 'classic') config.liveEngine = pick === 'handsfree' ? 'deepgram' : 'gemini';
+  return true;
+}

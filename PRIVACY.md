@@ -21,7 +21,7 @@ key) receives:
   and the facts and commitments Jarvis has saved in memory
 - screenshots or window text, when Jarvis looks at your screen to answer
 
-**Fish Audio** or **Google** (Gemini), whichever you pick as the voice, receives the text of each reply to speak it, only if spoken replies are on. It uses your own key for that service (for Gemini, the Gemini key you added for the AI is used unless you save a separate one for the voice).
+**Fish Audio**, **Google** (Gemini) or **Deepgram**, whichever you pick as the voice, receives the text of each reply to speak it, only if spoken replies are on. It uses your own key for that service (for Gemini, the Gemini key you added for the AI is used unless you save a separate one for the voice).
 
 **GitHub** is used to download a skill when you ask Jarvis to install one
 (the link you gave, or the page it found for it).
@@ -52,6 +52,10 @@ Each provider's own privacy policy applies to what is sent to it.
 - **Windows and Linux:** speech is turned into text on your computer (Parakeet).
 - The microphone is used only while you hold the talk keys (or, on Linux with Wayland, from your talk shortcut
   until you press it again or pause).
+- **Hands-free mode (macOS, off by default):** when you pick Hands-free as the voice mode and open a call, the
+  microphone's audio is sent to **Deepgram**, with your own Deepgram key, for as long as the call is open, so it can
+  turn it into text and tell when you have finished speaking. The call ends when you tap the talk keys again or press
+  Esc. Jarvis's log notes how long the call was and how loud the microphone was, never what was said.
 - **Wake word (macOS, off by default):** when you turn it on, the microphone stays open so Jarvis can hear
   "Hey Jarvis", and macOS shows its microphone dot the whole time. That audio is turned into text only on your Mac
   (it never starts on a Mac that would need Apple's servers). Nothing is kept or sent anywhere until you say the phrase;
@@ -95,7 +99,7 @@ permission states, and your settings. Keys, tokens, email addresses, names, your
 first. Nothing is uploaded: it stays on your computer unless you choose to send it (for example by attaching it to a
 GitHub issue).
 
-Your Fish Audio key, your Gemini voice key and the keys for your connections are kept in the macOS Keychain, encrypted with DPAPI on Windows, or in your desktop's keyring
+Your Fish Audio key, your Gemini voice key, your Deepgram key and the keys for your connections are kept in the macOS Keychain, encrypted with DPAPI on Windows, or in your desktop's keyring
 (through the Secret Service) on Linux.
 
 You can see what Jarvis remembers on the panel's **Memory** page, and remove it with **Forget** or
