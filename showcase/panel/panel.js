@@ -295,13 +295,14 @@
     const me = {
       pose: null, look, form,
       kit: Jarvis.ditherKit({
-        id: 'panel', label: 'Panel', matrix: true, pixel: 1.3, glow: 0.55, speed: 80, pal: LED,
+        id: 'panel', label: 'Panel', matrix: true, themed: true, pixel: 1.3, glow: 0.55, speed: 80, pal: LED,
         // busy: no acts of its own; pose: whatever's going on, except while it's acting something out.
         plugin: (kit) => { K = kit; return { busy: () => true, pose: () => (clock < actUntil ? null : POSES[me.pose]?.(clock) ?? null) }; },
       }).create(env),
       act(name) { if (!K || REDUCED.matches) return; K.startAct(name); actUntil = clock + (ACT_SECS[name] ?? 3); },
       setLook(l) { if (l === me.look) return; me.look = l; me.kit.setLook(l); },
       setForm(f) { if (f === me.form) return; me.form = f; me.kit.setForm(f); },
+      setStyle(s) { me.kit.setStyle?.(s); },
       appear(v = 'materialize') { me.kit.appear(REDUCED.matches ? 'crt' : v, w / 2, h * y); },
       step(dt) {
         clock += dt; env.t += dt; env.reduced = REDUCED.matches;
@@ -722,11 +723,35 @@
         toggle('Its models can see images', 'Most servers don\'t say, so tell me.', a.images, () => { a.images = !a.images; render(`img:${ADD}`); }, `img:${ADD}`)) : null);
   }
   function appearancePage() {
-    const tabs = [['look', 'Look'], ['size', 'Size']], t = pageTab('appearance', tabs);
+    const tabs = [['look', 'Look'], ['colour', 'Colour'], ['size', 'Size']], t = pageTab('appearance', tabs);
     const head = el('div', { className: 'mhead' }, tabRow('Appearance', 'look-panel', tabs, t, (id) => { ui.tabs.appearance = id; }));
     return [head, tabPanel('look-panel', t, t === 'look'
-      ? group(null, 'Each look has its own name and voice.', null, lookTiles())
+      ? [group(null, 'Each look has its own name and voice.', null, lookTiles()),
+        state.look === 'jarvis' && state.styles ? group('JARVIS style', 'Orb: smooth dots that change shape with what I\'m doing. LED: the pixel globe from before.', null,
+          picks('JARVIS style', state.styles, state.style, (x) => act(`style:${x}`), 'style')) : null]
+      : t === 'colour' ? group(null, 'The colour I glow in: the orb, bubbles, charts and the pen.', null, colourRow())
       : group(null, 'How big I am on your screen.', null, picks('Size', state.sizes, state.size, (x) => act(`size:${x}`), 'size', SIZE_TIPS)))];
+  }
+  // The accent: swatches for the presets, and a colour well for any other.
+  function colourRow() {
+    const presets = window.Jarvis?.theme?.PRESETS ?? [['#78ffe2', 'Teal']];
+    const cur = state.accent ?? '#78ffe2', custom = !presets.some(([c]) => c === cur);
+    return el('div', { className: 'swatches', role: 'radiogroup', 'aria-label': 'Colour' },
+      presets.map(([c, name]) => el('button', { className: 'swatch', type: 'button', role: 'radio', 'aria-checked': String(c === cur), 'aria-label': name, title: name, tabIndex: c === cur ? 0 : -1,
+        'data-k': `accent:${c}`, style: `--sw: ${c}`, on: { click: () => act(`accent:${c}`) } })),
+      el('label', { className: `swatch custom${custom ? ' on' : ''}`, title: 'Any colour', style: `--sw: ${custom ? cur : 'transparent'}` },
+        el('input', { type: 'color', value: cur, 'aria-label': 'Any colour', 'data-k': 'accent:custom', on: { change: (e) => act(`accent:${e.target.value}`) } })));
+  }
+  // The style and colour from Settings, on everything drawn in this window.
+  let themeSeen = '';
+  function applyTheme() {
+    const key = `${state.style}|${state.accent}`;
+    if (key === themeSeen) return;
+    themeSeen = key;
+    window.Jarvis?.theme?.set(state.accent);
+    for (const { me } of live) me.setStyle(state.style);
+    const T = window.Jarvis?.theme;
+    if (T) for (const [k, v] of [['--accent', T.ACC], ['--accent-hi', T.HOT], ['--accent-lo', T.MID]]) document.documentElement.style.setProperty(k, v);
   }
   // The looks as live tiles: each one's character, playing, at the size picked below. Kept between renders (a state update mustn't restart
   // them); hovering or focusing one makes it wave; picking it makes it cheer.
@@ -740,6 +765,7 @@
         const cv = el('canvas', { 'aria-hidden': 'true' });
         const b = el('button', { className: 'px looktile', type: 'button', role: 'radio', 'data-k': `look:${id}` }, cv, el('span', { className: 'name', textContent: name }));
         const r = liveJarvis(cv, 104, 76, { look: id, y: 0.55, form: state.size });
+        r?.setStyle(state.style);
         t = { b, r, waved: 0 };
         const wave = () => { if (r && Date.now() - t.waved > 3500) { t.waved = Date.now(); r.act('wave'); } };
         b.addEventListener('pointerenter', wave);
@@ -1324,7 +1350,7 @@
 
   window.__panel = (m) => {
     if (m.kind === 'state') {
-      const first = !state; state = m.state;
+      const first = !state; state = m.state; applyTheme();
       if (ui.arm && !document.querySelector(`[data-k="${CSS.escape(ui.arm)}"]`)) ui.arm = null;
       render(null, first);
       if (m.state.tab) show(m.state.tab, true); // opened for a reason (asked with nothing signed in: the Model page)
@@ -1389,6 +1415,7 @@
         { name: 'files', remote: false, where: 'npx -y @modelcontextprotocol/server-filesystem ~/Desktop', enabled: false, state: 'off', toolCount: 0, error: null }],
       name: 'JARVIS', look: 'jarvis', looks: [['jarvis', 'JARVIS'], ['glayos', 'GlayOS'], ['ultren', 'Ultren'], ['sarah', 'Sarah'], ['adrian', 'Adrian'], ['rita', 'Rita X']],
       size: 'default', sizes: [['default', 'Default'], ['small', 'Small'], ['cursor', 'Cursor']],
+      style: new URLSearchParams(location.search).get('style') === 'led' ? 'led' : 'orb', styles: [['orb', 'Orb'], ['led', 'LED']], accent: `#${new URLSearchParams(location.search).get('accent') ?? '78ffe2'}`,
       replies: 'voice', fishKey: true, fishModel: 'drama-3', fishFree: false,
       // ?tts=gemini: Gemini as the voice, its key saved.
       tts: ['gemini', 'deepgram'].includes(q.get('tts')) ? q.get('tts') : 'fish', geminiKey: q.get('tts') === 'gemini', geminiVoice: 'Kore',

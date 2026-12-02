@@ -8,7 +8,7 @@
 (() => {
   const R = window.Jarvis;
   const css = `
-.rp { --bg: #051214; --panel: #071a1c; --ink: #e8fffa; --ink-2: #b4d8d1; --ink-3: #8ab8b0; --accent: #78ffe2;
+.rp { --bg: #051214; --panel: #071a1c; --ink: #e8fffa; --ink-2: #b4d8d1; --ink-3: #8ab8b0; --accent: var(--jv-accent, #78ffe2);
   --line-hi: #2f7c74; --line-hot: #4fbfa9; --s: 2px; --ease: cubic-bezier(.2, .8, .2, 1);
   --notch: polygon(
     calc(var(--s) * 2) 0, calc(100% - var(--s) * 2) 0, calc(100% - var(--s) * 2) var(--s), calc(100% - var(--s)) var(--s),
@@ -20,7 +20,7 @@
   position: fixed; z-index: 5; width: 380px; display: flex; flex-direction: column;
   background: var(--line-hot); clip-path: var(--notch); padding: 2px; box-sizing: border-box;
   font: 400 12.5px/1.6 "Martian Mono", "Jarvis Arabic", ui-monospace, Menlo, monospace; color: var(--ink);
-  filter: drop-shadow(0 0 10px rgba(120, 255, 226, .18)) drop-shadow(0 8px 22px rgba(0, 0, 0, .45));
+  filter: drop-shadow(0 0 10px rgba(var(--jv-accent-rgb, 120, 255, 226), .18)) drop-shadow(0 8px 22px rgba(0, 0, 0, .45));
   opacity: 0; transform: translateX(-8px) scale(.98); transform-origin: top left;
   transition: opacity .16s var(--ease), transform .16s var(--ease); pointer-events: auto; cursor: default; }
 .rp.on { opacity: 1; transform: none; }

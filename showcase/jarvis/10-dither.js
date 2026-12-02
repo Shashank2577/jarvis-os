@@ -33,6 +33,11 @@
       const th = (gx, gy) => PT[((gy - toy) & PM) * PN + ((gx - tox) & PM)];
       const K = o.matrix ? 4 : 1;
       const GAP = PAL[0].map((c) => (c * 0.7) | 0);
+      // themed: the palette is the app's accent ramp (theme.js) and follows Settings > Appearance > Colour.
+      if (o.themed && Jarvis.theme) {
+        const sync = (t) => { PAL.forEach((c, i) => { if (t.pal[i]) { c[0] = t.pal[i][0]; c[1] = t.pal[i][1]; c[2] = t.pal[i][2]; } }); PAL[0].forEach((c, i) => { GAP[i] = (c * 0.7) | 0; }); };
+        sync(Jarvis.theme); Jarvis.theme.on(sync);
+      }
       const SCAN = o.scan ?? 1;
       const m = new Jarvis.Mover(env, { speed: o.speed ?? 95, accel: 2.4 });
       const face = new Jarvis.Face();
@@ -55,6 +60,10 @@
       const pickLook = (l) => (drawn(l) ? l : drawn('jarvis') ? 'jarvis' : 'classic');
       let look = pickLook(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('look') : null);
       const jst = { spin: 0, dt: 0.016 };
+      // JARVIS's style: 'orb' (jarvis/orb.js: smooth dots drawn straight on the canvas, the default) or 'led' (the
+      // globe of LED points). The orb needs orb.js and its engine on the page; without them it's the LED globe.
+      let style = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('style')) === 'led' ? 'led' : 'orb';
+      const orbOn = () => look === 'jarvis' && style === 'orb' && !!Jarvis.orb?.ready;
       // Each hand springs to its pose in the body's own space (o: its offset from the body), so it moves with the body
       // however fast that goes, and only eases between poses. x, y: where that puts it now.
       const hands = [-1, 1].map((s) => ({ s, x: m.x, y: m.y, o: { x: 0, y: 0, vx: 0, vy: 0 } }));
@@ -492,6 +501,14 @@
           brow: pose ? pose.brow : A === 'upset' ? 'angry' : A === 'motivate' ? 'determined' : A === 'remind' ? 'raised' : null,
           rest: pose?.rest ?? null, feel: pose?.feel ?? null, // the voice's feeling: the mouth between words, and JARVIS's heart
         });
+        // The orb isn't on the grid (draw() paints it): the grid only needs to know the area it covers.
+        if (orbOn()) {
+          jst.tool = plug?.toolKind?.() ?? null; jst.ink = !!window.Jarvis.ink?.playing;
+          const e = Jarvis.orb.reach(R, form === 'cursor');
+          const x0 = clamp(Math.floor((bx - e) / P), 0, gw - 1), x1 = clamp(Math.ceil((bx + e) / P), 0, gw - 1), y0 = clamp(Math.floor((by - e) / P), 0, gh - 1), y1 = clamp(Math.ceil((by + e) / P), 0, gh - 1);
+          if (x0 < dx0) dx0 = x0; if (x1 > dx1) dx1 = x1; if (y0 < dy0) dy0 = y0; if (y1 > dy1) dy1 = y1;
+          return;
+        }
         // The globe's points overlap (the brightest wins); a character is drawn in layers (the last one wins).
         if (look !== 'jarvis') {
           const k = { put, L, th };
@@ -544,6 +561,8 @@
         blink: (mid) => blink(mid),
         get presence() { return pres.state; }, get presU() { return pres.u; }, get form() { return form; },
         get look() { return look; },
+        // Drawn off the grid (the orb): there is no still picture of it for anything else to draw.
+        get vector() { return orbOn(); },
         // From the cursor form's arrow tip to the body point (the pen draws with the tip), and the size the user picked.
         get tip() { return [AX * P, AY * P]; },
         get userForm() { return userForm; },
@@ -593,6 +612,8 @@
         morph,
         get look() { return look; },
         setLook(l) { look = pickLook(l); jst.spin = 0; jst.tail = null; },
+        get style() { return style; },
+        setStyle(s) { style = s === 'led' ? 'led' : 'orb'; jst.orb = null; },
         resize(env) {
           lastEnv = env;
           const S = Jarvis.unit(env);
@@ -869,7 +890,7 @@
           // A fingerprint of the picture: the lit cells, where the patch sits and the glide offset. NaN (never equal)
           // whenever something is also drawn outside the grid or the CRT effect is playing.
           let sig = NaN;
-          if (clear && pd && !performing && !crtXform() && !mo && (!plug || plug.quiet?.())) {
+          if (clear && pd && !performing && !crtXform() && !mo && !orbOn() && (!plug || plug.quiet?.())) {
             let h = 2166136261 ^ (rect[0] * 73856093) ^ (rect[1] * 19349663) ^ (rect[2] * 83492791) ^ rect[3];
             for (let y = pd[1] * K; y < pd[3] * K; y++) for (let i = y * IW + pd[0] * K, e = y * IW + pd[2] * K; i < e; i++) h = Math.imul(h ^ u32[i], 16777619);
             const glide = !!m.drive && pres.state === 'shown';
@@ -939,6 +960,14 @@
               ctx.fillRect(bx - r, by - r, r * 2, r * 2);
             }
             ctx.restore();
+          }
+          // The orb, under the text. The layer is already slid by the part of a cell the body is past its own, so
+          // it's drawn from the cell and lands on the body.
+          if (orbOn() && !m.native) {
+            const ax = glide ? Math.round(bx / P) * P : bx, ay = glide ? Math.round(by / P) * P : by;
+            const appear = pres.state === 'in' ? pres.u : pres.state === 'out' ? 1 - pres.u : pres.state === 'hidden' ? 0 : 1;
+            const near = env.mouse?.active && !m.dragging ? [env.mouse.x - (bx - ax), env.mouse.y - (by - ay)] : null;
+            Jarvis.orb.paint(ctx, ax, ay, R, jst, { cursor: form === 'cursor', appear, pointer: near });
           }
           // Text and anything else drawn over the grid sits where the grid had it (snapped), then slides with it.
           const sn = glideSnap();

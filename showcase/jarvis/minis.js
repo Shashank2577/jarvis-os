@@ -73,6 +73,8 @@
 
   // ---------- the mini agent ----------
   const PAL = [[4, 16, 18], [14, 92, 96], [40, 196, 184], [120, 255, 226], [230, 255, 250]].map((c) => `rgb(${c.join(',')})`);
+  // Both follow Settings > Appearance > Colour (theme.js).
+  { const sync = (t) => { Object.assign(INK, { d: t.DEEP, m: t.MID, a: t.ACC, h: t.HOT }); t.pal.forEach((c, i) => { if (i) PAL[i] = `rgb(${c.join(',')})`; }); }; if (window.Jarvis?.theme) { sync(window.Jarvis.theme); window.Jarvis.theme.on(sync); } }
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const ease = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);

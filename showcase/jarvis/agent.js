@@ -322,7 +322,7 @@
       const B = R.buddy;
       if (!B) return;
       if (B.onEvent !== onBuddy) B.onEvent = onBuddy;
-      const ok = B.available() && k.form === 'cursor' && k.presence === 'shown' && !!m.drive && !pen.held && !station.moving
+      const ok = B.available() && !k.vector && k.form === 'cursor' && k.presence === 'shown' && !!m.drive && !pen.held && !station.moving
         && !!self.quiet?.() && !!k.calmBody?.();
       nat.ok = ok ? nat.ok + dt : 0;
       if (!ok) {
@@ -393,7 +393,9 @@
     // Bubble text: Martian Mono (0.7 em per letter), sized to the bubble's line grid.
     const fontPx = (t) => Math.round(CH * t * 0.64 * 2) / 2;
     const colW = (t) => fontPx(t) * 0.7 + 0.35;
-    const TEXT_INK = '#dcfff6', TEXT_ACCENT = '#78ffe2';
+    const TEXT_INK = '#dcfff6';
+    let TEXT_ACCENT = '#78ffe2';
+    { const sync = (t) => { TEXT_ACCENT = t.ACC; }; if (R.theme) { sync(R.theme); R.theme.on(sync); } } // Settings > Appearance > Colour
     const T = () => clamp(k.P * 0.42, 1.4, 2.4);
     const G = R.glass;
     // Padding inside a bubble. The thinking tag is slim, one line, with its three dots before the words.
@@ -1314,6 +1316,8 @@
       },
       // Nothing drawn outside the LED grid this frame, so the grid alone decides whether the picture changed.
       quiet: () => !b && !dying.length && !tool,
+      // The tool playing now ('read', 'web', 'run', ...), for a look that shows what it's doing (the orb).
+      toolKind: () => tool?.name ?? null,
       over: (ctx, env) => {
         if (!stage()) return;
         // The tag goes under every bubble, so it can never cover the words or the Allow and Don't allow buttons of the
