@@ -80,7 +80,7 @@ and stays on your computer:
 | `Data/memory.json`       | facts Jarvis learned and your commitments                                          |
 | `Data/sessions/`         | conversations (the newest 60 are kept)                                              |
 | `Data/logs/`             | activity logs: tool names, timings, errors and short snippets of tool results (such as a line of window or page text); text you type into apps or files is reduced to its length; kept 7 days. The app's own logs (`sidekick.log`, `sidekick-voice.log`, `sidekick-guide.log`) are here too |
-| `Data/usage.jsonl`       | token counts and timings only, never content                                       |
+| `Data/usage.jsonl`       | counts and timings only (tokens, characters spoken, seconds on a call), never content |
 | `Data/jobs.json`         | your scheduled jobs (never synced to another computer)                             |
 | `Data/mcp.json`          | your connections; their keys and tokens are kept with your other keys, not here   |
 | `Data/models/`           | the speech model, on Linux (on Windows it's in `%LOCALAPPDATA%\Jarvis\models`)    |

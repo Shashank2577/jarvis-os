@@ -43,7 +43,9 @@ import { EMOTES, EchoFilter, ReplyStream, ThoughtFilter } from './reply.mjs';
 import { downloadModel, isReady, modelDir, sizeLabel, totalBytes } from './voicemodel.mjs';
 import { SLOW_TOOLS, copyText, createTools, expand, fitImage, imageBlock, oneYesNoAtATime, winOpen } from './tools.mjs';
 import { describeMarks } from './marks.mjs';
-import { faviconFor } from './draw.mjs';
+import { DrawArgs, faviconFor } from './draw.mjs';
+import { cardsOnly, drawAt, loadSessions, readSession, searchSessions, sessionText, sessionTimeline } from './history.mjs';
+import { loadRates, parseUsage, spendText, summarize } from './spend.mjs';
 import { QUESTIONS, openNote, answerTurn, wantsSkip, endsChat, splitTurn, plain, stripNote, tourBeats, goalFrom, showcaseBeats } from './intro.mjs';
 import { SpeechText, CueFilter, VOICE_CUES, LISTEN_SECS, listenWait, listensAfter } from './speech.mjs';
 import { createSpeaker, voiceProblemText, voiceWhy } from './speaker.mjs';
@@ -276,9 +278,11 @@ let voiceProblemAt = 0;
 const BEAT_DIR = path.join(DATA_DIR, 'beats');
 // Hands-free mode is told of her voice on its way out, so it can tell her from them (set where the call is made).
 let speechTap = null;
+// The voice model in use, for the usage log.
+const ttsModelNow = () => (tts().id === 'deepgram' ? 'aura-2' : speech.model ?? null);
 const speech = createSpeaker({
   beatStore: { read: (name) => readJson(path.join(BEAT_DIR, `${name}.json`)), write: (name, data) => writeJson(path.join(BEAT_DIR, `${name}.json`), data) },
-  emit: (m) => { speechTap?.(m); ui(m); },
+  emit: (m) => { speechTap?.(m); if (m.kind === 'speech' && m.end && m.chars) logVoiceUse({ kind: 'tts', provider: tts().id, model: ttsModelNow(), chars: m.chars }); ui(m); },
   log: (kind, data) => logLine(kind, data),
   // Once in a while, not on every reply: the text is there either way.
   onProblem: (what) => {
@@ -1301,6 +1305,56 @@ function freshSession(why) {
   return why && old?.messages.length ? memoryPass(old, why) : Promise.resolve([]);
 }
 
+// Picks an old conversation up again: a copy becomes the current one (so it is the newest on disk too), and the
+// one that was open gets its memory pass.
+async function continueSession(id) {
+  const old = await readSession(SESSIONS_DIR, id);
+  if (!old || busy) return false;
+  await saveSession(session);
+  const ending = session;
+  session = { ...newSession(config.provider, config.model), messages: old.messages.slice(), continuedFrom: old.id };
+  liveBlocks.clear(); agent = null; pendingFold = null; lastInput = null; quizDone = null;
+  await saveSession(session); pruneSessions();
+  if (ending?.messages.length && ending.id !== old.id) memoryPass(ending, 'continue_other').catch(() => {});
+  return true;
+}
+// Puts a past drawing's cards back on screen (history.mjs cardsOnly: no marks on a window that has changed since).
+async function showAgain(id, n) {
+  const s = await readSession(SESSIONS_DIR, id), args = s ? cardsOnly(drawAt(s, n)) : null;
+  if (!args) return 'That drawing had no cards to show again.';
+  try { await tools.find((x) => x.name === 'draw').execute(DrawArgs.parse(args), { toolCallId: `again-${Date.now()}` }); return null; }
+  catch (e) { return `Couldn't show it again: ${String(e.message).split('\n')[0]}`; }
+}
+// The History page's messages: the list (with what each conversation cost), one conversation, Show again, Continue, Spend.
+async function onHistory(m) {
+  const reply = (msg) => send({ type: 'panel', msg: { kind: 'history', seq: m.seq ?? 0, ...msg } });
+  if (m.op === 'list') {
+    await saveSession(session);
+    const [all, spend] = await Promise.all([loadSessions(SESSIONS_DIR), spendNow()]);
+    return reply({ op: 'list', current: session?.id ?? null, sessions: searchSessions(all, String(m.query ?? '').slice(0, 200)).map((r) => ({ ...r, cost: spend.bySession[r.id] ?? null })) });
+  }
+  if (m.op === 'open') { const s = await readSession(SESSIONS_DIR, m.id); return reply({ op: 'open', id: m.id, timeline: s ? sessionTimeline(s) : null }); }
+  if (m.op === 'spend') return reply({ op: 'spend', spend: await spendNow() });
+  if (m.op === 'again') { const why = await showAgain(m.id, m.n | 0); return panelNote(why ?? 'Back on your screen.', !!why); }
+  if (m.op === 'continue') { const ok = await continueSession(m.id); panelNote(ok ? 'Carrying on from that conversation. Ask away.' : busy ? "I'm in the middle of something. Try again in a moment." : "Couldn't open that conversation.", !ok); if (ok) onHistory({ op: 'list', seq: m.seq }); }
+}
+// Jarvis's own view of the same two things.
+tools.push({
+  name: 'spend_report',
+  description: `What using you has cost ${userName}: an estimate per model and voice service (tokens, characters spoken, call minutes, dollars), for today, the last 7 days or the last 30. Use it when they ask what they've spent, how many tokens were used, or which service costs the most. Use that is covered by a subscription is listed apart and isn't extra money. Say it's an estimate.`,
+  parameters: z.object({ period: z.enum(['today', 'week', 'month']).optional() }),
+  execute: async ({ period = 'today' }) => spendText(await spendNow(), period),
+}, {
+  name: 'past_conversations',
+  description: `Look up earlier conversations with ${userName} that are saved on this computer (the newest 60): what they asked, what you said, did and drew. With no arguments: the list, newest first. query: only conversations with all these words. id: read that conversation. Use it when they ask what you talked about, did or drew before, or to find something from an earlier day. They can also browse these and put a drawing back on screen in ${PANEL} > History.`,
+  parameters: z.object({ query: z.string().optional(), id: z.string().optional() }),
+  execute: async ({ query = '', id }) => {
+    if (id) { const s = await readSession(SESSIONS_DIR, id); return s ? sessionText(s, userName) : 'No conversation has that id.'; }
+    const rows = searchSessions(await loadSessions(SESSIONS_DIR), query).slice(0, 25);
+    return rows.length ? rows.map((r) => `${r.id} · ${new Date(r.startedAt).toLocaleString()} · ${r.title} (${r.asks} asked, ${r.did} done, ${r.drawings} drawn)`).join('\n') : query ? 'Nothing saved has those words.' : 'No saved conversations yet.';
+  },
+});
+
 const toolT = new Map(); // tool call id → start time, for the activity log
 const toolNames = new Map(); // tool call id → tool name (tool_call_end doesn't carry it)
 
@@ -1360,6 +1414,16 @@ function logUsage(rec) {
   usageToday.requests++; usageToday.tokens += rec.in + rec.cacheWrite + rec.out;
   fs.appendFile(USAGE_FILE, JSON.stringify(rec) + '\n', { mode: 0o600 }).catch(() => {});
   menu();
+}
+// The voice's side of the bill, in the same file: characters spoken (kind 'tts') and seconds on a call ('stt').
+function logVoiceUse(rec) {
+  fs.appendFile(USAGE_FILE, JSON.stringify({ t: Date.now(), session: session?.id, ...rec }) + '\n', { mode: 0o600 }).catch(() => {});
+}
+// What was spent (spend.mjs): usage.jsonl priced with the shipped rates and rates.json beside it, when there is one.
+const SESSIONS_DIR = path.join(DATA_DIR, 'sessions');
+async function spendNow() {
+  const text = await fs.readFile(USAGE_FILE, 'utf8').catch(() => '');
+  return summarize(parseUsage(text), { rates: loadRates(path.join(DATA_DIR, 'rates.json')) });
 }
 // usage.jsonl only grows: past ~512 KB keep the last 90 days, rewritten atomically.
 async function pruneUsage() {
@@ -1474,6 +1538,12 @@ const handsFree = createHandsFree({
 speechTap = (m) => handsFree.speech(m);
 // The call the app talks to: the open one, else the engine picked in Settings.
 const liveCall = pickCall({ gemini: geminiCall, deepgram: handsFree }, () => liveEngineOf(config));
+// A call's minutes for the bill: noted when it closes (the engine is read while it is still open).
+let callSince = null;
+setInterval(() => {
+  if (liveCall.open && !callSince) callSince = { t: Date.now(), ...(handsFree.open ? { provider: 'deepgram', model: earsModel(speechLangId()) } : { provider: 'gemini', model: config.liveModel || DEFAULT_LIVE_MODEL }) };
+  else if (!liveCall.open && callSince) { logVoiceUse({ kind: 'stt', provider: callSince.provider, model: callSince.model, secs: Math.round((Date.now() - callSince.t) / 1000) }); callSince = null; }
+}, 2000).unref();
 // news: the agent ids this system turn passes on.
 const snoozeListenOn = () => VOICE_OK && !!config.voice && !!config.snoozeListen && voiceReady() && !intro;
 async function prompt(text, image = null, note = '', byVoice = false, news = null, listenAfter = false) {
@@ -1654,7 +1724,7 @@ async function prompt(text, image = null, note = '', byVoice = false, news = nul
     const listen = !stalled && !controller.signal.aborted && ((byVoice && autoListenOn() && listensAfter(lastReply, config.listenEvery)) || (listenAfter && snoozeListenOn())) ? { turn, speech: voice?.id ?? null } : null;
     autoTurn = listen ? turn : null;
     ui({ kind: 'agent', e: stalled ? { type: 'error', message: stallMessage(), speech: voice?.id ?? null } : { type: 'done', speech: voice?.id ?? null, ...(listen ? { listen } : {}) } });
-    logUsage({ ...use, ms: Date.now() - use.t });
+    logUsage({ ...use, provider: config.provider, plan: agentRoute === 'claude-code', session: session?.id, ms: Date.now() - use.t });
     learnAfter = !config.lite && shouldLearn({ on: config.learnSkills !== false, okTools: learn.ok, errors: learn.bad, aborted: stalled || controller.signal.aborted, system: !turnWords, saved: learn.saved });
     logLine('request_done', { turn, ms: Date.now() - use.t, calls: use.calls, tools: use.tools, in: use.in, cacheRead: use.cacheRead, cacheWrite: use.cacheWrite, out: use.out });
   } catch (err) {
@@ -3033,6 +3103,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (m.type === 'menu') onMenu(m.id, m.via).catch((e) => console.error('menu', e));
   else if (m.type === 'panel_open') { panelOpen = true; panelAt = Date.now(); logLine('panel_open', {}); if (VOICE_OK) send({ type: 'voice_mics' }); Promise.all([refreshAuth(), signedIn.get('local') && syncLocal(), tts().local && speech.checkLocal()]).catch(() => {}).finally(() => { panel(); refreshCatalogs(); }); refreshCodex(); }
   else if (m.type === 'diagnostics') { shellInfo?.(m); shellInfo = null; }
+  else if (m.type === 'panel_history' && typeof m.op === 'string') onHistory(m).catch((e) => console.error('history', e));
   else if (m.type === 'panel_closed') { panelOpen = false; logLine('panel_closed', { why: String(m.why ?? ''), ms: Date.now() - panelAt }); }
   else if (m.type === 'panel_key' && typeof m.provider === 'string' && typeof m.key === 'string') {
     const id = typeof m.kind === 'string' ? m.kind : m.provider;

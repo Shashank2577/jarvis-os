@@ -1171,6 +1171,66 @@
     for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
     return false;
   };
+  // History: past conversations (the list, one opened, Show again, Continue) and what was spent. Asked for when the
+  // page opens; only the latest answer to each question is kept.
+  const hist = { seq: 0, list: null, current: null, open: null, title: '', timeline: null, spend: null, period: 'today' };
+  const askHistory = (op, extra = {}) => send({ type: 'panel_history', op, seq: ++hist.seq, ...extra });
+  const loadHistory = () => { askHistory('list'); askHistory('spend'); };
+  function onHistory(m) {
+    if (m.op === 'list') { hist.list = m.sessions ?? []; hist.current = m.current ?? null; }
+    else if (m.op === 'open') { if (m.id === hist.open) hist.timeline = m.timeline ?? []; }
+    else if (m.op === 'spend') hist.spend = m.spend ?? null;
+    if (tab === 'history') render();
+  }
+  const usd = (v) => (v <= 0 ? '$0.00' : v < 0.01 ? `$${v.toFixed(4)}` : `$${v.toFixed(2)}`);
+  const when = (ms) => (ms ? new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+  const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  function historyPage() {
+    const tabs = [['chats', 'Conversations'], ['spend', 'Spend']], t = pageTab('history', tabs);
+    const head = el('div', { className: 'mhead' }, tabRow('History', 'hist-panel', tabs, t, (id) => { ui.tabs.history = id; }));
+    return [head, tabPanel('hist-panel', t, t === 'spend' ? spendView() : hist.open ? chatView() : chatList())];
+  }
+  function chatList() {
+    if (!hist.list) return [el('p', { className: 'empty', textContent: 'Looking…' })];
+    const { box, nav } = paged('history', hist.list, (r) => {
+      const cost = r.cost ? (r.cost.usd > 0 ? usd(r.cost.usd) : r.cost.planValue > 0 ? 'on your plan' : '') : '';
+      const bits = [when(r.lastActiveAt ?? r.startedAt), plural(r.asks, 'question'), r.did ? `${r.did} done` : '', r.drawings ? plural(r.drawings, 'drawing') : '', cost].filter(Boolean);
+      const open = () => { hist.open = r.id; hist.title = r.title; hist.timeline = null; askHistory('open', { id: r.id }); render(`hist-open:${r.id}`); };
+      return el('li', { className: 'item hrow' },
+        el('span', { className: 'text' }, r.title, r.id === hist.current ? el('span', { className: 'tag', textContent: 'now' }) : null, el('small', { textContent: bits.join(' · ') })),
+        el('span', { className: 'row-btns' }, link('Open', open, { k: `hist-open:${r.id}`, aria: `Open: ${r.title}` })));
+    }, { label: 'Conversations', empty: 'No conversations saved yet. They show up here once you ask me something.' });
+    return [el('div', { className: 'group paged' }, el('div', { className: 'ghead' }, el('p', { textContent: 'What you asked, what I did and what I drew. Kept on this computer; the newest 60.' })), box), foot(null, nav)];
+  }
+  function chatView() {
+    const id = hist.open, back = () => { hist.open = null; hist.timeline = null; render('hist-back'); };
+    const rows = (hist.timeline ?? []).map((e) => el('li', { className: `tl tl-${e.kind}${e.failed ? ' bad' : ''}` },
+      el('span', { className: 'who', textContent: e.kind === 'asked' ? 'You' : e.kind === 'said' ? state.name : e.kind === 'drew' ? 'Drew' : e.failed ? 'Tried' : 'Did' }),
+      el('span', { className: 'what' }, e.text, e.at && e.kind === 'asked' ? el('small', { textContent: e.at }) : null),
+      e.kind === 'drew' && e.cards ? link('Show again', () => askHistory('again', { id, n: e.draw }), { k: `hist-again:${e.draw}`, aria: `Show again: ${e.text}` }) : null));
+    return [el('div', { className: 'group' },
+      el('div', { className: 'ghead hist-head' }, el('h2', {}, hist.title),
+        el('span', { className: 'row-btns' }, link('Back', back, { k: 'hist-back' }),
+          id === hist.current ? null : link('Continue', () => askHistory('continue', { id }), { k: 'hist-continue', aria: 'Continue this conversation' }))),
+      !hist.timeline ? el('p', { className: 'empty', textContent: 'Opening…' })
+        : rows.length ? el('ul', { className: 'timeline', 'aria-label': 'Conversation' }, rows) : el('p', { className: 'empty', textContent: "There's nothing to show in this one." }))];
+  }
+  function spendView() {
+    const sp = hist.spend;
+    if (!sp) return [el('p', { className: 'empty', textContent: 'Adding it up…' })];
+    const s = sp[hist.period] ?? sp.today;
+    const use = (r) => (r.kind === 'tts' ? `${tokens(r.chars)} characters` : r.kind === 'stt' ? `${(r.secs / 60).toFixed(1)} min` : `${plural(r.requests, 'request')} · ${tokens(r.tokens)} tokens`);
+    const cost = (r) => (!r.known ? 'no price set' : r.plan ? `plan · worth ${usd(r.usd)}` : usd(r.usd));
+    return [el('div', { className: 'group' },
+      el('div', { className: 'ghead' }, el('p', { textContent: 'An estimate from what was used and list prices. Your provider\'s bill is the real number.' })),
+      picks('Period', [['today', 'Today'], ['week', '7 days'], ['month', '30 days']], hist.period, (x) => { hist.period = x; render(`period:${x}`); }, 'period'),
+      el('div', { className: 'spend-total' }, el('strong', { textContent: usd(s.usd) }),
+        el('span', { textContent: s.planValue > 0 ? `billed by usage · plus ${usd(s.planValue)} of use covered by your plan` : 'billed by usage' })),
+      s.rows.length ? el('ul', { className: 'list', 'aria-label': 'Spend by service' }, s.rows.map((r) => el('li', { className: `item srow${r.known ? '' : ' ask'}` },
+        el('span', { className: 'text' }, r.label, el('small', { textContent: use(r) })),
+        el('span', { className: 'meta', textContent: cost(r) })))) : el('p', { className: 'empty', textContent: 'Nothing used in this period.' }),
+      el('p', { className: 'why spend-note', textContent: `Prices checked ${sp.asOf}. Add or correct one in rates.json in the Data folder.${s.unpriced ? ' Rows with no price set are not in the total.' : ''}` }))];
+  }
   function whatsNewPage() {
     if (!news) return [];
     const from = state.whatsNewFrom, now = state.version;
@@ -1196,7 +1256,7 @@
   }
 
   // ---------------------------------------------------------------- render
-  const PANES = { home, memory, abilities: abilitiesPage, model: modelPage, appearance: appearancePage, speaking: speakingPage, listening: listeningPage, shortcuts: shortcutsPage, general: generalPage, secondbrain: secondBrainPage, whatsnew: whatsNewPage };
+  const PANES = { home, memory, abilities: abilitiesPage, model: modelPage, appearance: appearancePage, speaking: speakingPage, listening: listeningPage, shortcuts: shortcutsPage, general: generalPage, history: historyPage, secondbrain: secondBrainPage, whatsnew: whatsNewPage };
   // focusKey: what to focus after (a data-k, or an element id); otherwise whatever had focus keeps it.
   function render(focusKey, animate = false) {
     if (!state) return;
@@ -1255,6 +1315,7 @@
     const changed = name !== tab;
     if (!changed && !focus) return;
     tab = name;
+    if (name === 'history' && (changed || !hist.list)) loadHistory();
     disarm(); ui.key = null; ui.rec = null;
     for (const t of TABS) {
       if (t === name) navi(t).setAttribute('aria-current', 'page'); else navi(t).removeAttribute('aria-current');
@@ -1357,6 +1418,7 @@
     }
     else if (m.kind === 'note') note(m.text, m.bad, m.copy);
     else if (m.kind === 'brain') onBrain(m);
+    else if (m.kind === 'history') onHistory(m);
     else if (m.kind === 'copied' && m.which === 'problem') note(m.ok ? 'Copied the error details. Paste them into your report.' : "Couldn't copy the error details. Try Save diagnostics.", !m.ok);
     else if (m.kind === 'copied') {
       if (!m.ok && state?.bind?.[m.which]) { ui.bindShown.add(m.which); render(`bind-${m.which}`); }
@@ -1480,6 +1542,26 @@
       if (cmd === 'pick_folder') return '/Users/you/Documents/Notes';
       if (cmd !== 'sidecar_send') return null;
       console.log('[preview] would send', JSON.stringify(args.msg));
+      const hm = args.msg;
+      if (hm.type === 'panel_history') {
+        const back = (msg) => setTimeout(() => window.__panel({ kind: 'history', seq: hm.seq, ...msg }), 60);
+        const rows = [{ kind: 'llm', model: 'claude-fable-5-2', plan: true, requests: 14, tokens: 31240, chars: 0, secs: 0, usd: 0.62, known: true, label: 'claude-fable-5-2' },
+          { kind: 'tts', provider: 'deepgram', requests: 9, tokens: 0, chars: 2140, secs: 0, usd: 0.0642, known: true, label: 'Deepgram voice' },
+          { kind: 'stt', provider: 'deepgram', requests: 1, tokens: 0, chars: 0, secs: 372, usd: 0.0403, known: true, label: 'Deepgram listening' },
+          { kind: 'llm', model: 'gemini-3.8-flash', plan: false, requests: 2, tokens: 5200, chars: 0, secs: 0, usd: 0, known: false, label: 'gemini-3.8-flash' }];
+        const sum = { usd: 0.1045, planValue: 0.62, unpriced: 2, requests: 16, rows };
+        if (hm.op === 'spend') back({ op: 'spend', spend: { asOf: '2026-12-02', today: sum, week: { ...sum, usd: 0.71, planValue: 4.3 }, month: { ...sum, usd: 2.48, planValue: 19.6 } } });
+        if (hm.op === 'list') back({ op: 'list', current: '20261202-150000-abc123', sessions: [
+          { id: '20261202-150000-abc123', startedAt: at - 36e5, lastActiveAt: at - 6e5, title: 'Which region sold the most in Q3?', asks: 3, did: 2, drawings: 1, cost: { usd: 0.04, planValue: 0.3 } },
+          { id: '20261201-091500-def456', startedAt: at - 864e5, lastActiveAt: at - 86e6, title: 'How do I add a layer mask?', asks: 2, did: 1, drawings: 2, cost: { usd: 0, planValue: 0.21 } },
+          { id: '20261130-181000-ghi789', startedAt: at - 2 * 864e5, lastActiveAt: at - 2 * 864e5, title: 'Remind me to call the dentist on Friday', asks: 1, did: 1, drawings: 0, cost: null }] });
+        if (hm.op === 'open') back({ op: 'open', id: hm.id, timeline: [
+          { kind: 'asked', text: 'Which region sold the most in Q3?', at: 'Wed 2 Dec 2026, 2:00 PM' }, { kind: 'did', text: 'Read q3.csv' },
+          { kind: 'said', text: 'East, at $58k. Here it is next to the others.' }, { kind: 'drew', text: 'Q3 revenue', draw: 0, cards: true },
+          { kind: 'asked', text: 'How do I export it?', at: 'Wed 2 Dec 2026, 2:05 PM' }, { kind: 'did', text: 'Ran a command', failed: true },
+          { kind: 'drew', text: 'Click Export.', draw: 1, cards: false }, { kind: 'said', text: 'Click Export, top right.' }] });
+        if (hm.op === 'again') setTimeout(() => window.__panel({ kind: 'note', text: 'Back on your screen.' }), 60);
+      }
       // A look change comes back as new state, as from the sidecar, so Jarvis's reaction can be seen.
       if (args.msg?.type === 'copy_problem') setTimeout(() => window.__panel({ kind: 'copied', which: 'problem', ok: q.get('copy') !== 'fail' }), 150);
       const id = args.msg?.id ?? '';

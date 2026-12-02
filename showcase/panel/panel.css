@@ -385,3 +385,23 @@ html, body { height: 100%; background: transparent; }
 .swatch.custom { display: grid; place-items: center; background: var(--sw); }
 .swatch.custom:not(.on)::before { content: '+'; font: 700 18px/1 var(--mono); color: var(--ink-3); }
 .swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+
+/* History: the list of conversations, one opened as a timeline, and the spend total. */
+.item.hrow .text .tag { margin-inline-start: 8px; padding: 0 5px; font-size: var(--t-small); color: var(--accent); border: 1px solid var(--accent); }
+.hist-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.hist-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timeline { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.tl { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.tl:last-child { border-bottom: 0; }
+.tl .who { font: 700 var(--t-small)/1.4 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.tl .what { font-size: var(--t-body); line-height: 1.4; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tl .what small { display: block; font-size: var(--t-small); color: var(--ink-3); }
+.tl-asked .who, .tl-asked .what { color: var(--ink); }
+.tl-did .what, .tl-drew .what { color: var(--ink-3); }
+.tl-drew .who { color: var(--accent); }
+.tl.bad .who, .tl.bad .what { color: var(--danger); }
+.spend-total { display: flex; align-items: baseline; gap: 12px; margin: 14px 0 6px; }
+.spend-total strong { font: 700 28px/1 var(--display); color: var(--accent); }
+.spend-total span { font-size: var(--t-small); color: var(--ink-3); }
+.item.srow, .item.hrow { grid-template-columns: minmax(0, 1fr) auto; }
+.spend-note { white-space: normal; }
