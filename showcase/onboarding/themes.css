@@ -1,0 +1,120 @@
+/* Themes for Settings and the setup guide. theme.js puts the theme's name on the root (data-theme) and the accent in
+   --ui-accent. 'terminal' is the LED-panel world of onboarding.css and panel.css, untouched apart from the accent.
+   Every other theme is the same plain skin in different colours: the computer's own sans-serif, rounded boxes with
+   a hairline border, no dot grid and no glow. Loaded last, so it wins. */
+:root {
+  --accent: var(--ui-accent, #78ffe2);
+  --accent-hi: var(--ui-accent-hi, #a8ffed);
+  --accent-lo: var(--ui-accent-lo, #5ce6c9);
+}
+
+:root[data-theme="graphite"], :root:not([data-theme]) {
+  --bg: #17181b; --panel: #1f2125; --well: #131417;
+  --ink: #f2f3f5; --ink-2: #c5c9d0; --ink-3: #969ca6;
+  --line: #2f3238; --line-hi: #40444c; --line-hot: #5c626d;
+  --accent-ink: #0c0e11; --danger: #ff9d8f;
+}
+:root[data-theme="midnight"] {
+  --bg: #0b0e1a; --panel: #131829; --well: #080a14;
+  --ink: #eef0fb; --ink-2: #c0c6de; --ink-3: #8d95b5;
+  --line: #232a45; --line-hi: #333c61; --line-hot: #4f5a8e;
+  --accent-ink: #080a14; --danger: #ff9d8f;
+}
+:root[data-theme="light"] {
+  --bg: #f4f5f7; --panel: #ffffff; --well: #ffffff;
+  --ink: #14161a; --ink-2: #434851; --ink-3: #68707b;
+  --line: #e1e4e9; --line-hi: #ccd0d7; --line-hot: #a7aeb8;
+  --accent-ink: #ffffff; --danger: #c43c2b;
+  color-scheme: light;
+}
+
+:root:not([data-theme="terminal"]) {
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "Helvetica Neue", "Jarvis Arabic", Arial, sans-serif;
+  --display: var(--sans);
+  --mono: var(--sans);
+  /* What a picked thing (a nav item, a tile, a switch that is on) is filled with, and a hovered one. */
+  --tint: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  --hover: color-mix(in srgb, var(--ink) 6%, var(--panel));
+  --off: color-mix(in srgb, var(--ink) 16%, var(--panel));
+  --t-head: 14px; --t-body: 13px; --t-small: 11.5px;
+}
+:root:not([data-theme="terminal"]) body { font-family: var(--sans); font-size: 13px; font-stretch: normal; letter-spacing: 0; }
+:root:not([data-theme="terminal"]) body:not(:has(.frame)) {
+  background: radial-gradient(640px 460px at 0% 100%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%), var(--bg);
+}
+:root:not([data-theme="terminal"]) .frame { background: var(--bg); border-color: var(--line-hi); border-radius: 12px; }
+/* It opens and closes with a short fade, not the CRT line. */
+:root:not([data-theme="terminal"]) .frame.opening { animation: th-in var(--open) ease-out both; }
+:root:not([data-theme="terminal"]) .frame.shutting { animation: th-out var(--shut) ease-in both; }
+:root:not([data-theme="terminal"]) .pane.enter > *, :root:not([data-theme="terminal"]) .pane.enter .list > li { animation: th-row 180ms ease-out both; animation-delay: calc(var(--i, 0) * 18ms); }
+
+/* The pixel frame, as a rounded box: the frame colour is a hairline, the fill is the box itself. */
+:root:not([data-theme="terminal"]) .px {
+  --r: 9px;
+  clip-path: none; background: var(--fill); border-radius: var(--r);
+  box-shadow: inset 0 0 0 1px var(--bc);
+  transition: background-color .15s var(--ease), box-shadow .15s var(--ease);
+}
+:root:not([data-theme="terminal"]) .px::before { content: none; }
+:root:not([data-theme="terminal"]) .px:focus-visible, :root:not([data-theme="terminal"]) .px:has(:focus-visible) { --bc: var(--accent); box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+:root:not([data-theme="terminal"]) .field:has(:focus-visible) { --bc: var(--accent); }
+
+:root:not([data-theme="terminal"]) * { text-shadow: none; }
+:root:not([data-theme="terminal"]) h1, :root:not([data-theme="terminal"]) h2, :root:not([data-theme="terminal"]) h3, :root:not([data-theme="terminal"]) .title, :root:not([data-theme="terminal"]) .looktile .name, :root:not([data-theme="terminal"]) .sub, :root:not([data-theme="terminal"]) .tab, :root:not([data-theme="terminal"]) .btn, :root:not([data-theme="terminal"]) .wn-kind, :root:not([data-theme="terminal"]) .tl .who, :root:not([data-theme="terminal"]) .count, :root:not([data-theme="terminal"]) .waiting, :root:not([data-theme="terminal"]) .caps { font-stretch: normal; }
+:root:not([data-theme="terminal"]) h1 { font-weight: 700; letter-spacing: -0.01em; }
+:root:not([data-theme="terminal"]) h2, :root:not([data-theme="terminal"]) h3 { font-weight: 650; letter-spacing: 0; }
+:root:not([data-theme="terminal"]) .btn, :root:not([data-theme="terminal"]) .looktile .name, :root:not([data-theme="terminal"]) .tab, :root:not([data-theme="terminal"]) .wn-kind { text-transform: none; letter-spacing: 0; font-weight: 600; }
+:root:not([data-theme="terminal"]) .sub, :root:not([data-theme="terminal"]) .tl .who, :root:not([data-theme="terminal"]) .count, :root:not([data-theme="terminal"]) .waiting { letter-spacing: 0.04em; }
+:root:not([data-theme="terminal"]) .btn { font-size: 12.5px; }
+:root:not([data-theme="terminal"]) .glyph, :root:not([data-theme="terminal"]) .pen-demo .ink, :root:not([data-theme="terminal"]) .mb-icon { filter: none; }
+
+/* Status lights and progress: round, no glow. */
+:root:not([data-theme="terminal"]) .led, :root:not([data-theme="terminal"]) .mark { border-radius: 50%; background: var(--off); }
+:root:not([data-theme="terminal"]) .led.on, :root:not([data-theme="terminal"]) .led.busy { background: var(--accent); box-shadow: none; }
+:root:not([data-theme="terminal"]) .progress li, :root:not([data-theme="terminal"]) .dl i { border-radius: 3px; background: var(--off); box-shadow: none; }
+:root:not([data-theme="terminal"]) .progress li.done { background: var(--accent-lo); }
+:root:not([data-theme="terminal"]) .progress li[aria-current="step"], :root:not([data-theme="terminal"]) .dl i.on { background: var(--accent); box-shadow: none; }
+
+/* Picked, hovered and pressed things. */
+:root:not([data-theme="terminal"]) .looktile[aria-checked="true"], :root:not([data-theme="terminal"]) .navi[aria-current="page"], :root:not([data-theme="terminal"]) .prov.on, :root:not([data-theme="terminal"]) .chord[aria-checked="true"] { --fill: var(--tint); --bc: var(--accent); }
+:root:not([data-theme="terminal"]) .navi { --r: 8px; }
+:root:not([data-theme="terminal"]) .navi:hover { --fill: var(--hover); }
+:root:not([data-theme="terminal"]) .navi[aria-current="page"] { --bc: transparent; font-weight: 600; }
+:root:not([data-theme="terminal"]) .btn.ghost:active, :root:not([data-theme="terminal"]) .prov:active { --fill: var(--hover); }
+:root:not([data-theme="terminal"]) .btn.primary:disabled { --bc: var(--off); --fill: var(--off); color: var(--ink-3); }
+:root:not([data-theme="terminal"]) .row.granted { --bc: var(--accent-lo); }
+:root:not([data-theme="terminal"]) .item.wn.fresh { background: var(--tint); border-radius: 8px; }
+:root:not([data-theme="terminal"]) .wn-kind { border-radius: 5px; }
+:root:not([data-theme="terminal"]) .wn-kind.k-removed { background: var(--off); }
+:root:not([data-theme="terminal"]) .avatar { background: none; }
+
+/* Fields, switches, keys, sliders. */
+:root:not([data-theme="terminal"]) .field { --fill: var(--well); }
+:root:not([data-theme="terminal"]) select option { background: var(--panel); }
+:root:not([data-theme="terminal"]) .switch { --r: 12px; --fill: var(--off); --bc: transparent; }
+:root:not([data-theme="terminal"]) .switch::after { border-radius: 50%; }
+:root:not([data-theme="terminal"]) .switch[aria-checked="true"] { --fill: var(--accent); --bc: transparent; }
+:root:not([data-theme="terminal"]) .switch[aria-checked="true"]::after { background: var(--accent-ink); box-shadow: none; }
+:root:not([data-theme="terminal"]) .cap, :root:not([data-theme="terminal"]) .pen-keys .cap { --fill: var(--hover); --bc: var(--line-hot); --r: 6px; }
+:root:not([data-theme="terminal"]) .pen-keys.down .cap { --fill: var(--tint); filter: none; }
+:root:not([data-theme="terminal"]) .effort-range::-webkit-slider-thumb { border-radius: 50%; box-shadow: none; }
+:root:not([data-theme="terminal"]) .effort-range::-moz-range-thumb { border-radius: 50%; box-shadow: none; }
+:root:not([data-theme="terminal"]) .tip { --fill: var(--panel); }
+:root:not([data-theme="terminal"]) .mb { --fill: var(--well); }
+:root:not([data-theme="terminal"]) .mb-item { background: var(--off); border-radius: 3px; }
+:root:not([data-theme="terminal"]) .swatch[aria-checked="true"], :root:not([data-theme="terminal"]) .swatch.custom.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--sw); }
+@keyframes th-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes th-out { from { opacity: 1; } to { opacity: 0; transform: translateY(-4px); } }
+@keyframes th-row { from { opacity: 0; } to { opacity: 1; } }
+
+/* The theme cards in Settings > Appearance: each one shows its own colours, whatever theme is on. */
+.themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.themecard { appearance: none; border: 0; padding: 10px; display: grid; gap: 8px; text-align: start; color: var(--ink-2); font: inherit; cursor: pointer; }
+.themecard[aria-checked="true"] { --bc: var(--accent); color: var(--ink); }
+.themecard .swatchrow { height: 46px; display: flex; align-items: flex-end; gap: 5px; padding: 8px; background: var(--tb); border: 1px solid var(--tl); border-radius: var(--tr); }
+.themecard .swatchrow i { flex: 1; height: 8px; background: var(--tl); border-radius: var(--tr); }
+.themecard .swatchrow i:first-child { flex: 2; height: 14px; background: var(--ta); }
+.themecard .tname { font-weight: 700; font-size: var(--t-small); }
+
+/* Light: the characters are drawn in light, so they keep a dark plate behind them. */
+:root[data-theme="light"] .looktile canvas, :root[data-theme="light"] canvas.avatar { background: #17181b; border-radius: 8px; }

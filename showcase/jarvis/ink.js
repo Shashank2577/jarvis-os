@@ -8,10 +8,12 @@
   if (!R || typeof document === 'undefined') return;
 
   // ---------------------------------------------------------------- look
-  const P = 4, MONO = '"Martian Mono", "Jarvis Arabic", ui-monospace, monospace', DOTO = '"Doto", "Martian Mono", "Jarvis Arabic", ui-monospace, monospace';
+  const P = 4, MONO = '"Jarvis UI", "Martian Mono", "Jarvis Arabic", ui-monospace, monospace', DOTO = '"Jarvis Display", "Doto", "Martian Mono", "Jarvis Arabic", ui-monospace, monospace';
   let ACC = '#78ffe2', HOT = '#e6fffa', MID = '#28c4b8', DEEP = '#0e5c60';
   const EDGE = 'rgba(3,39,34,0.6)';
-  const GLASS = 'rgba(6,22,24,0.94)', TEXT = '#dcfff6', DIM = '#8ab8b0', INKDARK = '#032722';
+  let GLASS = 'rgba(6,22,24,0.94)', TEXT = '#dcfff6', DIM = '#8ab8b0', CLEAN = false;
+  const INKDARK = '#032722';
+  if (window.Jarvis.theme) { const skin = (t) => { GLASS = t.GLASS; TEXT = t.TEXT; DIM = t.DIM; CLEAN = t.clean; }; skin(window.Jarvis.theme); window.Jarvis.theme.on(skin); }
   const TONES = { accent: ACC, teal: '#78ffe2', amber: '#ffcf5c', coral: '#ff8a7a', lilac: '#b9a4ff', sky: '#7cc8ff', lime: '#b6f36b', red: '#ff6b6b', white: '#e8fffa' };
   const LED = ['#051214', '#0e5c60', '#28c4b8', '#78ffe2', '#e6fffa'];
   // The accent, its shades and the LED levels follow Settings > Appearance > Colour (theme.js). 'teal' stays teal.
@@ -57,7 +59,7 @@
     return [[x + c, y], [x + w - c, y], [x + w - c, y + s], [x + w - s, y + s], [x + w - s, y + c], [x + w, y + c], [x + w, y + h - c], [x + w - s, y + h - c], [x + w - s, y + h - s], [x + w - c, y + h - s], [x + w - c, y + h],
       [x + c, y + h], [x + c, y + h - s], [x + s, y + h - s], [x + s, y + h - c], [x, y + h - c], [x, y + c], [x + s, y + c], [x + s, y + s], [x + c, y + s], [x + c, y]];
   }
-  const steppedPath = (x, y, w, h, c) => { const p = new Path2D(); stepped(x, y, w, h, c).forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); return p; };
+  const steppedPath = (x, y, w, h, c) => { if (CLEAN) return window.Jarvis.theme.round(x, y, w, h, Math.max(5, c * 1.25)); const p = new Path2D(); stepped(x, y, w, h, c).forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); return p; };
   function catmull(pts, closed) {
     const Q = closed ? [pts[pts.length - 1], ...pts, pts[0], pts[1]] : [pts[0], ...pts, pts[pts.length - 1]], out = [];
     for (let i = 1; i < Q.length - 2; i++) for (let k = 0; k < 10; k++) {
@@ -243,6 +245,7 @@
     const path = steppedPath(x, y, w, h, o.corner ?? 2 * P), edge = o.edge || ACC;
     c.save();
     c.fillStyle = o.fill || GLASS; c.shadowColor = 'rgba(0,0,0,0.35)'; c.shadowBlur = 14; c.shadowOffsetY = 4; c.fill(path);
+    if (CLEAN) { c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0; c.strokeStyle = o.edge ? rgba(edge, 0.9) : 'rgba(255,255,255,0.14)'; c.lineWidth = 1; c.stroke(path); c.restore(); return; }
     c.shadowColor = rgba(edge, 0.7); c.shadowBlur = 8; c.shadowOffsetY = 0; c.strokeStyle = edge; c.lineWidth = 1.5; c.globalAlpha *= 0.9; c.stroke(path);
     c.globalAlpha *= 0.6; c.shadowBlur = 0; c.strokeStyle = '#ffffff'; c.lineWidth = 1; c.beginPath(); c.moveTo(x + 3 * P, y + 1.5); c.lineTo(x + Math.min(w * 0.45, 90), y + 1.5); c.stroke();
     c.restore();
@@ -1292,6 +1295,7 @@
   }
   // Whole numbers with thousands separators, a couple of decimals for small ones, M and B for the very big.
   const fmtValue = (v) => (Math.abs(v) >= 1e9 ? `${+(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `${+(v / 1e6).toFixed(2)}M` : v.toLocaleString('en-US', { maximumFractionDigits: Math.abs(v) < 100 ? 2 : 1 }));
+  const orbStyle = () => !!R.tiles?.some((t) => t.creature?.orb);
   async function drawBars(m) {
     const bars = m.bars, unit = m.unit ? ` ${m.unit}` : '', top = Math.max(...bars.map((q) => q.value)) || 1, LH = 15, BH = 12;
     // Names on the left (wrapped, never cut), the bar, then its value: the words sit on the card, not on the colour.
@@ -1301,10 +1305,26 @@
     const rowH = names.map((r) => Math.max(26, r.length * LH + 10)), tops = []; let yy = 12; for (const rh of rowH) { tops.push(yy); yy += rh; }
     const h = 26 + yy + 12, axis = handLine([x0 - 1, 8], [x0 - 1, yy + 4], { jitter: 0.3, bow: 0.004 });
     let ax = 0;
+    // With the orb, each bar is first a flock of its dots: they drift in from all over the card, settle into the
+    // bar's shape, and the bar fills in under them. (The LED JARVIS keeps the plain grow.)
+    const flock = orbStyle() && !reduced(), FLY = 0.85, hsh = (i, s) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
     const c = await card(m, w, h, function (b, l, t, x, y, age) {
       pen(b, l, this, placed(this, 'ax', axis, x, y), ax, MID, { key: 'ax', w: 2.2 });
       bars.forEach((q, i) => {
-        const a = age - 0.25 - i * 0.08, mid = y + tops[i] + rowH[i] / 2;
+        const mid = y + tops[i] + rowH[i] / 2, fly = age - 0.15 - i * 0.07;
+        if (flock && fly > 0 && fly < FLY + 0.45) {
+          const full = Math.max(2, (q.value / top) * track), cols = Math.max(2, Math.round(full / 5)), fade = 1 - clamp((fly - FLY) / 0.4, 0, 1);
+          b.fillStyle = tone(q.tone); touch(0.1);
+          for (let cI = 0; cI < cols; cI++) for (let r = 0; r < 3; r++) {
+            const n = i * 997 + cI * 3 + r, u = ease(clamp((fly - hsh(n, 3) * 0.3) / (FLY - 0.3), 0, 1));
+            const tx = x + x0 + ((cI + 0.5) / cols) * full, ty = mid - BH / 2 + ((r + 0.5) / 3) * BH;
+            const sx = x + hsh(n, 1) * w, sy = y + hsh(n, 2) * (h - 26), bend = Math.sin(u * Math.PI) * (hsh(n, 4) - 0.5) * 46;
+            b.globalAlpha = Math.min(1, u * 1.6 + 0.15) * fade * Math.min(1, fly / 0.15);
+            b.beginPath(); b.arc(sx + (tx - sx) * u + bend, sy + (ty - sy) * u - bend * 0.6, 1.9 - 0.4 * u, 0, 6.2832); b.fill();
+          }
+          b.globalAlpha = 1;
+        }
+        const a = age - (flock ? 0.15 + FLY - 0.2 : 0.25) - i * (flock ? 0.07 : 0.08);
         names[i].forEach((r, k) => typed(b, r, x + 16 + labW, mid + 4 - ((names[i].length - 1) * LH) / 2 + k * LH, TD, TEXT, (age - i * 0.05) / 0.3, { anchor: 'end' }));
         if (a <= 0) return;
         const u = reduced() ? 1 : ease(clamp(a / 0.5, 0, 1)), full = Math.max(2, (q.value / top) * track), bw = Math.max(2, full * u), col = tone(q.tone);
@@ -1955,6 +1975,9 @@
   const cap = document.createElement('div');
   cap.setAttribute('role', 'status'); cap.setAttribute('aria-live', 'polite');
   Object.assign(cap.style, { position: 'fixed', left: '50%', bottom: '18px', transform: 'translateX(-50%)', maxWidth: 'min(720px, 80vw)', padding: '8px 16px', font: `500 13px ${MONO}`, color: TEXT, background: GLASS, border: `1.5px solid ${ACC}`, boxShadow: `0 0 12px ${rgba(ACC, 0.45)}`, borderRadius: '2px', opacity: '0', transition: 'opacity .2s', pointerEvents: 'none', textAlign: 'center', zIndex: '5' });
+  // The caption follows the theme: a plain rounded bar in the clean themes.
+  { const capSkin = () => Object.assign(cap.style, { color: TEXT, background: GLASS, border: CLEAN ? '1px solid rgba(255,255,255,0.14)' : `1.5px solid ${ACC}`, boxShadow: CLEAN ? '0 6px 18px rgba(0,0,0,0.35)' : `0 0 12px ${rgba(ACC, 0.45)}`, borderRadius: CLEAN ? '10px' : '2px' });
+    capSkin(); window.Jarvis.theme?.on(capSkin); }
   const mountCap = () => document.body.appendChild(cap);
   if (document.body) mountCap(); else document.addEventListener('DOMContentLoaded', mountCap);
   const caption = { show(text) { cap.style.bottom = `${(R.safe?.bottom ?? 0) + 18}px`; cap.textContent = text; cap.style.opacity = text ? '1' : '0'; }, hide() { cap.style.opacity = '0'; } };

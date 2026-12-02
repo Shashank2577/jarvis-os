@@ -4,14 +4,21 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { DEFAULT_ACCENT, accentNow, accentOf, setAccent, setStyle, styleOf } from '../appearance.mjs';
+import { DEFAULT_ACCENT, THEMES, accentNow, accentOf, setAccent, setStyle, setTheme, styleOf, themeOf } from '../appearance.mjs';
 
 const src = (p) => fs.readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8');
 
 // --- config
-assert.equal(styleOf({}), 'orb');
+assert.equal(styleOf({}), 'led', 'the original JARVIS stays the default; the orb is an addition');
+assert.equal(styleOf({ jarvisStyle: 'orb' }), 'orb');
 assert.equal(styleOf({ jarvisStyle: 'led' }), 'led');
-assert.equal(styleOf({ jarvisStyle: 'neon' }), 'orb', 'a hand-edited unknown style reads as the default');
+assert.equal(styleOf({ jarvisStyle: 'neon' }), 'led', 'a hand-edited unknown style reads as the default');
+// The theme: graphite unless chosen; terminal (the original) is still there.
+assert.equal(themeOf({}), 'graphite');
+assert.equal(themeOf({ theme: 'terminal' }), 'terminal');
+assert.equal(themeOf({ theme: 'vaporwave' }), 'graphite');
+assert.deepEqual(THEMES.map(([id]) => id), ['terminal', 'graphite', 'midnight', 'light']);
+{ const c = {}; assert.equal(setTheme(c, 'light'), true); assert.equal(c.theme, 'light'); assert.equal(setTheme(c, 'x'), false); assert.equal(c.theme, 'light'); }
 assert.equal(accentNow({}), DEFAULT_ACCENT);
 assert.equal(accentNow({ accent: 'red' }), DEFAULT_ACCENT);
 assert.equal(accentOf(' #FF8AD1 '), '#ff8ad1');
@@ -78,12 +85,14 @@ assert.ok(orb.reach(40, false) > 40 && orb.reach(40, true) >= 13);
 
 // --- wiring
 const side = src('tauri/sidecar/sidekick.mjs'), host = src('jarvis/host.js'), panel = src('panel/panel.js'), kit = src('jarvis/10-dither.js');
-assert.match(side, /ui\(\{ kind: 'theme', style: styleOf\(config\), accent: accentNow\(config\) \}\)/);
+assert.match(side, /ui\(\{ kind: 'theme', style: styleOf\(config\), accent: accentNow\(config\), theme: themeOf\(config\) \}\)/);
+assert.match(side, /id\.startsWith\('theme:'\)\) \{ if \(setTheme\(config, id\.slice\(6\)\)\)/);
 assert.match(side, /id\.startsWith\('style:'\)\) \{ if \(setStyle\(config, id\.slice\(6\)\)\)/);
 assert.match(side, /id\.startsWith\('accent:'\)\) \{ if \(setAccent\(config, id\.slice\(7\)\)\)/);
 assert.match(side, /ui\(\{ kind: 'look', look: config\.look \?\? DEFAULT_LOOK \}\);\n\s+themeUi\(\);/, 'sent when the overlay loads');
 assert.match(host, /m\.kind === 'theme'\) \{ Jarvis\.theme\?\.set\(m\.accent\);/);
-assert.match(panel, /act\(`style:\$\{x\}`\)/);
+assert.match(panel, /act\(`style:\$\{style\}`\)/, 'the Orb tile picks the style');
+assert.match(panel, /act\(`theme:\$\{id\}`\)/);
 assert.match(panel, /act\(`accent:\$\{c\}`\)/);
 assert.match(kit, /look === 'jarvis' && style === 'orb'/, 'the orb is a style of the JARVIS look only');
 for (const page of ['desktop.html', 'panel/index.html', 'onboarding/index.html']) {
@@ -94,3 +103,19 @@ for (const page of ['desktop.html', 'panel/index.html', 'onboarding/index.html']
 assert.match(fs.readFileSync(new URL('../../../../THIRD_PARTY_NOTICES.md', import.meta.url), 'utf8'), /thinking-orbs/);
 
 console.log('orbtheme ok');
+
+// --- themes: graphite by default, the clean skin everywhere but terminal, and both sides agree on the list
+assert.equal(T.name, 'graphite'); assert.equal(T.clean, true);
+assert.equal(T.THEMES.map(([id]) => id).join(), THEMES.map(([id]) => id).join(), 'theme.js and appearance.mjs list the same themes');
+{ let seen = 0; T.on(() => seen++);
+  assert.equal(T.setTheme('terminal'), true); assert.equal(T.clean, false); assert.equal(T.GLASS, 'rgba(6,22,24,0.94)', 'terminal keeps the original glass');
+  assert.equal(T.setTheme('terminal'), false);
+  assert.equal(T.setTheme('nope'), true); assert.equal(T.name, 'graphite', 'an unknown theme is the default');
+  assert.equal(seen, 2);
+  T.setTheme('light'); assert.notEqual(css['--ui-accent'], T.ACC, 'on the light theme the page accent is darkened to read on white'); T.setTheme('graphite'); assert.equal(css['--ui-accent'], T.ACC); }
+const themesCss = src('onboarding/themes.css');
+for (const [id] of THEMES) if (id !== 'terminal') assert.match(themesCss, new RegExp(`\\[data-theme="${id}"\\]`), `themes.css styles ${id}`);
+for (const page of ['panel/index.html', 'onboarding/index.html']) assert.match(src(page), /themes\.css/, `${page} loads the themes`);
+assert.match(src('jarvis/host.js'), /Jarvis\.theme\?\.setTheme\(m\.theme\)/);
+assert.match(src('jarvis/ink.js'), /const flock = orbStyle\(\) && !reduced\(\)/, 'bar charts gather from dots only with the orb');
+console.log('themes ok');

@@ -60,9 +60,9 @@
       const pickLook = (l) => (drawn(l) ? l : drawn('jarvis') ? 'jarvis' : 'classic');
       let look = pickLook(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('look') : null);
       const jst = { spin: 0, dt: 0.016 };
-      // JARVIS's style: 'orb' (jarvis/orb.js: smooth dots drawn straight on the canvas, the default) or 'led' (the
-      // globe of LED points). The orb needs orb.js and its engine on the page; without them it's the LED globe.
-      let style = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('style')) === 'led' ? 'led' : 'orb';
+      // JARVIS's style: 'led' (the globe of LED points, the default) or 'orb' (jarvis/orb.js: smooth dots drawn straight
+      // on the canvas). The orb needs orb.js and its engine on the page; without them it's the LED globe.
+      let style = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('style')) === 'orb' ? 'orb' : 'led';
       const orbOn = () => look === 'jarvis' && style === 'orb' && !!Jarvis.orb?.ready;
       // Each hand springs to its pose in the body's own space (o: its offset from the body), so it moves with the body
       // however fast that goes, and only eases between poses. x, y: where that puts it now.
@@ -613,7 +613,8 @@
         get look() { return look; },
         setLook(l) { look = pickLook(l); jst.spin = 0; jst.tail = null; },
         get style() { return style; },
-        setStyle(s) { style = s === 'led' ? 'led' : 'orb'; jst.orb = null; },
+        setStyle(s) { style = s === 'orb' ? 'orb' : 'led'; jst.orb = null; },
+        get orb() { return orbOn(); },
         resize(env) {
           lastEnv = env;
           const S = Jarvis.unit(env);

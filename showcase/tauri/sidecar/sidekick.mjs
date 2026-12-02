@@ -34,7 +34,7 @@ import { briefNote } from './brief.mjs';
 import { CHECK_MS, DEFAULT_DISTRACTIONS, check as focusCheck, parseDistractions, startBlock } from './focus.mjs';
 import { saveCardImage } from './cardimage.mjs';
 import { cleanWakeName, wakeName } from './wakename.mjs';
-import { STYLES, accentNow, setAccent, setStyle, styleOf } from './appearance.mjs';
+import { STYLES, THEMES, accentNow, setAccent, setStyle, setTheme, styleOf, themeOf } from './appearance.mjs';
 import { DEFAULT_LIVE_MODEL, DEFAULT_VOICE_MODE, liveEngineOf, liveVoiceOf, setLiveVoice, setVoicePick, voiceModeOf, voicePickOf } from './voicemode.mjs';
 import { cancelHighlightOpen, createLiveCall, lookAtArea, openForHighlight } from './livecall.mjs';
 import { listenThenAsk } from './areaask.mjs';
@@ -1911,7 +1911,7 @@ function openUrl(url) {
 // ---------- replies: text only, or voice and text ----------
 // A new look brings its voice: it greets you in it (its "One sec." beats are made again).
 // The JARVIS look's style and the accent colour: every window's drawing follows.
-const themeUi = () => ui({ kind: 'theme', style: styleOf(config), accent: accentNow(config) });
+const themeUi = () => ui({ kind: 'theme', style: styleOf(config), accent: accentNow(config), theme: themeOf(config) });
 function setLook(l) {
   if (!LOOKS.some(([id]) => id === l)) return;
   const changed = l !== config.look;
@@ -2452,7 +2452,7 @@ function panelState() {
     commitments: openCommitments().map((c) => ({ id: c.id, text: c.text, due: c.due ?? null, when: c.due ? `${fmtWhen(c.due)}${c.repeat ? ` · repeats ${repeatLabel(c.repeat)}` : ''}` : '', overdue: !!(c.due && c.due < Date.now()), repeat: c.repeat ?? null })),
     look: config.look ?? DEFAULT_LOOK, looks: LOOKS.map(([id, label]) => [id, label]), name: lookName(),
     size: sizeNow(), sizes: SIZES,
-    style: styleOf(config), styles: STYLES, accent: accentNow(config),
+    style: styleOf(config), styles: STYLES, accent: accentNow(config), theme: themeOf(config), themes: THEMES,
     voiceMode: voiceModeOf(config), voicePick: voicePickOf(config), replies: VOICE_ON() ? 'voice' : 'text', tts: tts().id, fishKey: hasVoiceKey('fish'), geminiKey: hasVoiceKey('gemini'),
     deepgramKey: hasVoiceKey('deepgram'), deepgramVoice: deepgramVoice(), deepgramVoices: DEEPGRAM_VOICES,
     fishModel: config.fishModel, fishModels: FISH_CHOICES, fishFree: tts().id === 'fish' && speech.on && speech.model.endsWith('-free'),
@@ -2716,6 +2716,7 @@ async function onMenu(id, via) {
   else if (id.startsWith('size:') && SIZES.some(([s]) => s === id.slice(5))) { config.size = id.slice(5); saveConfig(); ui({ kind: 'size', size: config.size }); menu(); }
   else if (id.startsWith('look:')) setLook(id.slice(5));
   else if (id.startsWith('style:')) { if (setStyle(config, id.slice(6))) { saveConfig(); themeUi(); menu(); } }
+  else if (id.startsWith('theme:')) { if (setTheme(config, id.slice(6))) { saveConfig(); themeUi(); menu(); } }
   else if (id.startsWith('accent:')) { if (setAccent(config, id.slice(7))) { saveConfig(); themeUi(); menu(); } }
   else if (/^voicemode_(classic|live|handsfree)$/.test(id)) switchVoiceMode(id.slice(10));
   else if (id === 'replies:text') setReplies('text');
@@ -2998,7 +2999,7 @@ function obState() {
     filesAsked: config.filesAsked,
     look: config.look ?? DEFAULT_LOOK,
     size: sizeNow(),
-    style: styleOf(config), accent: accentNow(config),
+    style: styleOf(config), accent: accentNow(config), theme: themeOf(config),
     replies: VOICE_ON() ? 'voice' : 'text', // voice only when it can really speak: a service picked without its key yet shows as text
     tts: tts().id, fishKey: hasVoiceKey('fish'), geminiKey: hasVoiceKey('gemini'),
     geminiVoice: geminiVoice(), geminiVoices: GEMINI_VOICES, geminiShared: ttsKeys.gemini === 'shared',

@@ -31,14 +31,14 @@
   };
 
   // One animation's dots. fx: { scatter 0..1, repel: [x, y, radius, push], grow: dot size, jitter: px }.
-  function dots(ctx, cx, cy, size, state, clock, alpha, fx, ink) {
+  function dots(ctx, cx, cy, size, state, clock, alpha, fx, ink, hot) {
     if (alpha <= 0.01) return;
     const p = preset(state, size <= 30);
     const f = T.MODE_FRAMES[p.mode](size, clock * p.speed, p.opts);
     const ox = cx - size / 2, oy = cy - size / 2, sc = fx.scatter, rp = fx.repel;
     ctx.fillStyle = ink; ctx.strokeStyle = ink;
     for (const l of f.lines) {
-      ctx.globalAlpha = alpha * (l.a ?? 1) * (0.15 + 0.85 * (1 - clamp(l.white, 0, 1))) * (1 - sc);
+      ctx.globalAlpha = Math.min(1, alpha * (l.a ?? 1) * (0.4 + 0.6 * (1 - clamp(l.white, 0, 1))) * (1 - sc));
       ctx.lineWidth = l.w; ctx.beginPath(); ctx.moveTo(ox + l.x1, oy + l.y1); ctx.lineTo(ox + l.x2, oy + l.y2); ctx.stroke();
     }
     let i = 0;
@@ -55,8 +55,11 @@
         if (dd < rp[2] && dd > 0.01) { const k = 1 - dd / rp[2]; x += (dx / dd) * k * k * rp[3]; y += (dy / dd) * k * k * rp[3]; }
       }
       if (fx.jitter) { x += (hash(i, clock) - 0.5) * fx.jitter; y += (hash(i, clock + 7) - 0.5) * fx.jitter; }
-      ctx.globalAlpha = alpha * (d.a ?? 1) * (0.14 + 0.86 * (1 - clamp(d.white, 0, 1))) * (1 - sc);
-      ctx.beginPath(); ctx.arc(x, y, d.r * fx.grow, 0, 6.2832); ctx.fill();
+      // Every dot is lit: the far ones at about half, the near ones in full with a halo and a near-white core.
+      const lit = 1 - clamp(d.white, 0, 1), a = Math.min(1, alpha * (d.a ?? 1) * (0.45 + 0.55 * lit) * (1 - sc)), r = d.r * fx.grow;
+      if (lit > 0.35 && !fx.small) { ctx.globalAlpha = a * 0.2 * lit; ctx.beginPath(); ctx.arc(x, y, r * 2.7, 0, 6.2832); ctx.fill(); }
+      ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+      if (lit > 0.6 && hot) { ctx.fillStyle = hot; ctx.globalAlpha = a * (lit - 0.6) * 2; ctx.beginPath(); ctx.arc(x, y, r * 0.6, 0, 6.2832); ctx.fill(); ctx.fillStyle = ink; }
     }
   }
 
@@ -64,7 +67,7 @@
     ready: !!T?.MODE_FRAMES,
     stateOf,
     /** How far the picture reaches from the centre, in px, for a body of radius rad (the halo included). */
-    reach: (rad, cursor) => (cursor ? 26 : rad * 1.75),
+    reach: (rad, cursor) => (cursor ? 26 : rad * 1.8),
     /**
      * Paints the orb centred on (cx, cy). rad: the body's radius in px. st: the kit's state; it keeps the orb's own
      * (which animation, how far the fade is) on st.orb. o: { cursor: the small form, appear: 0 gone .. 1 here,
@@ -86,7 +89,7 @@
       const pulse = 1 + 0.07 * clamp(voice, 0, 1) + (st.mode ? 0 : 0.015 * Math.sin(st.t * 1.4));
       const angry = st.feel === 'angry' || st.feel === 'shout' || st.act === 'upset';
       const ease = appear * appear * (3 - 2 * appear);
-      const fx = { scatter: 1 - ease, repel: null, grow: 1 + 0.45 * clamp(voice, 0, 1), jitter: angry ? size * 0.03 : 0 };
+      const fx = { scatter: 1 - ease, repel: null, grow: 1.22 + 0.45 * clamp(voice, 0, 1), jitter: angry ? size * 0.03 : 0, small: !!o.cursor };
       if (o.pointer && !o.cursor) fx.repel = [o.pointer[0], o.pointer[1], size * 0.62, size * 0.16];
       // It leans a little toward what it's looking at.
       const lx = cx + (st.look?.[0] ?? 0) * size * 0.035, ly = cy + (st.look?.[1] ?? 0) * size * 0.035;
@@ -98,17 +101,19 @@
         g.addColorStop(0.62, th ? th.rgba(0.32 * ease, 0) : `rgba(4,16,18,${0.32 * ease})`);
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, size * 0.8, 0, 6.2832); ctx.fill();
-        const glow = ctx.createRadialGradient(lx, ly, 0, lx, ly, size * 0.62);
-        glow.addColorStop(0, th ? th.rgba((0.16 + 0.14 * clamp(voice, 0, 1)) * ease) : 'rgba(120,255,226,0.16)');
+        const glow = ctx.createRadialGradient(lx, ly, 0, lx, ly, size * 0.78);
+        glow.addColorStop(0, th ? th.rgba((0.34 + 0.2 * clamp(voice, 0, 1)) * ease) : 'rgba(120,255,226,0.34)');
+        glow.addColorStop(0.5, th ? th.rgba((0.13 + 0.08 * clamp(voice, 0, 1)) * ease) : 'rgba(120,255,226,0.13)');
         glow.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(lx, ly, size * 0.62, 0, 6.2832); ctx.fill();
+        ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(lx, ly, size * 0.78, 0, 6.2832); ctx.fill();
         ctx.globalCompositeOperation = 'source-over';
       }
       ctx.translate(lx, ly); ctx.scale(pulse * (1 + (st.sq ?? 0) * 0.05), pulse * (1 - (st.sq ?? 0) * 0.04)); ctx.translate(-lx, -ly);
-      const ink = th?.ACC ?? '#78ffe2', a = (sleepy ? 0.6 : 1) * appear;
-      if (me.prev && me.fade < 1) dots(ctx, lx, ly, size, me.prev, me.clock, a * (1 - me.fade), fx, ink);
-      dots(ctx, lx, ly, size, me.state, me.clock, a * me.fade, fx, ink);
+      const ink = th?.ACC ?? '#78ffe2', hot = th?.HOT ?? '#e6fffa', a = (sleepy ? 0.6 : 1) * appear;
+      ctx.globalCompositeOperation = 'lighter';
+      if (me.prev && me.fade < 1) dots(ctx, lx, ly, size, me.prev, me.clock, a * (1 - me.fade), fx, ink, hot);
+      dots(ctx, lx, ly, size, me.state, me.clock, a * me.fade, fx, ink, hot);
       ctx.restore();
     },
   };

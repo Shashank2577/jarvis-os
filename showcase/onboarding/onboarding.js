@@ -1417,7 +1417,7 @@
         $('lite-switch').setAttribute('aria-checked', String(!!msg.lite));
         if (Jarvis.sfx) Jarvis.sfx.enabled = msg.sound !== false;
         if (first) { sidekick.setLook?.(msg.look); sidekick.setForm?.(msg.size); }
-        Jarvis.theme?.set(msg.accent); sidekick.setStyle?.(msg.style);
+        Jarvis.theme?.set(msg.accent); Jarvis.theme?.setTheme(msg.theme); sidekick.setStyle?.(msg.style);
         if (at('welcome')) look.render();
         if (first) go(MODE === 'chat' ? 0 : clamp(msg.step | 0, 0, STEPS.length - 1));
         else { if (at('perms')) perms.render(); if (at('ai')) ai.render(); if (at('voice')) replies.render(); if (at('keys')) keys.render(); }

@@ -7,9 +7,11 @@
   let ACC = '#78ffe2', HOT = '#e6fffa', MID = '#28c4b8', DEEP = '#0e5c60';
   const EDGE = 'rgba(3,39,34,0.6)';
   // The accent and its shades follow Settings > Appearance > Colour (theme.js).
-  { const sync = (t) => { ACC = t.ACC; HOT = t.HOT; MID = t.MID; DEEP = t.DEEP; if (R.glass) Object.assign(R.glass, { ACC, HOT, MID, DEEP }); }; if (R.theme) { sync(R.theme); R.theme.on(sync); } }
-  const GLASS = 'rgba(6,22,24,0.94)', TEXT = '#dcfff6', DIM = '#8ab8b0', CORAL = '#ff8a7a', NOTE = '#e9a196';
-  const MONO = '"Martian Mono", "Jarvis Arabic", ui-monospace, monospace';
+  let GLASS = 'rgba(6,22,24,0.94)', TEXT = '#dcfff6', DIM = '#8ab8b0', CLEAN = false;
+  { const sync = (t) => { ACC = t.ACC; HOT = t.HOT; MID = t.MID; DEEP = t.DEEP; GLASS = t.GLASS; TEXT = t.TEXT; DIM = t.DIM; CLEAN = t.clean; if (R.glass) Object.assign(R.glass, { ACC, HOT, MID, DEEP, GLASS, TEXT, DIM }); }; if (R.theme) { sync(R.theme); R.theme.on(sync); } }
+  const CORAL = '#ff8a7a', NOTE = '#e9a196';
+  // "Jarvis UI" exists only in the clean themes (theme.js), where it is the computer's sans-serif.
+  const MONO = '"Jarvis UI", "Martian Mono", "Jarvis Arabic", ui-monospace, monospace';
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const rgba = (h, a) => `rgba(${hex(h).join(',')},${a})`;
 
@@ -36,13 +38,25 @@
     pts.splice(after + 1, 0, ...t);
     return pts;
   }
-  const steppedPath = (x, y, w, h, c, tail) => { const p = new Path2D(); stepped(x, y, w, h, c, tail).forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); p.closePath(); return p; };
+  // The clean skin's box: round corners, and a tail that is one smooth point.
+  function roundPath(x, y, w, h, c = 8, tail = null) {
+    const k = Math.min(Math.max(4, c * 1.25), w / 2, h / 2), r = x + w, b = y + h, p = new Path2D();
+    // The tail is the stepped outline's own (its 12 extra points), reduced to base, point, base.
+    let T3 = null;
+    const at = tail ? { top: 1, right: 6, bottom: 11, left: 16 }[tail.side] : null;
+    if (at != null) { const e = stepped(x, y, w, h, c, tail).slice(at, at + 12); T3 = [e[0], [(e[5][0] + e[6][0]) / 2, (e[5][1] + e[6][1]) / 2], e[11]]; }
+    const side = (name) => { if (T3 && tail.side === name) for (const q of T3) p.lineTo(q[0], q[1]); };
+    p.moveTo(x + k, y); side('top'); p.arcTo(r, y, r, b, k); side('right'); p.arcTo(r, b, x, b, k); side('bottom'); p.arcTo(x, b, x, y, k); side('left'); p.arcTo(x, y, r, y, k); p.closePath();
+    return p;
+  }
+  const steppedPath = (x, y, w, h, c, tail) => { if (CLEAN) return roundPath(x, y, w, h, c, tail); const p = new Path2D(); stepped(x, y, w, h, c, tail).forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1]))); p.closePath(); return p; };
 
   // Dark glass with a soft shadow, the accent edge with its glow, and a glint along the top.
   function chrome(c, x, y, w, h, o = {}) {
     const path = o.path || steppedPath(x, y, w, h, o.corner ?? 8, o.tail), edge = o.edge || ACC;
     c.save();
     c.fillStyle = GLASS; c.shadowColor = 'rgba(0,0,0,0.35)'; c.shadowBlur = 14; c.shadowOffsetY = 4; c.fill(path);
+    if (CLEAN) { c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0; c.strokeStyle = o.edge ? rgba(edge, 0.9) : 'rgba(255,255,255,0.14)'; c.lineWidth = 1; c.stroke(path); c.restore(); return; }
     c.shadowColor = rgba(edge, 0.7); c.shadowBlur = 8; c.shadowOffsetY = 0; c.strokeStyle = edge; c.lineWidth = 1.5; c.globalAlpha *= 0.9; c.stroke(path);
     if (o.glint !== false && w > 24) { c.globalAlpha *= 0.6; c.shadowBlur = 0; c.strokeStyle = '#ffffff'; c.lineWidth = 1; c.beginPath(); c.moveTo(x + 12, y + 1.5); c.lineTo(x + Math.min(w * 0.45, 90), y + 1.5); c.stroke(); }
     c.restore();
