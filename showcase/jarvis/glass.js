@@ -8,7 +8,7 @@
   const EDGE = 'rgba(3,39,34,0.6)';
   // The accent and its shades follow Settings > Appearance > Colour (theme.js).
   let GLASS = 'rgba(6,22,24,0.94)', TEXT = '#dcfff6', DIM = '#8ab8b0', CLEAN = false;
-  { const sync = (t) => { ACC = t.ACC; HOT = t.HOT; MID = t.MID; DEEP = t.DEEP; GLASS = t.GLASS; TEXT = t.TEXT; DIM = t.DIM; CLEAN = t.clean; if (R.glass) Object.assign(R.glass, { ACC, HOT, MID, DEEP, GLASS, TEXT, DIM }); }; if (R.theme) { sync(R.theme); R.theme.on(sync); } }
+  { const sync = (t) => { ACC = t.ACC; HOT = t.HOT; MID = t.MID; DEEP = t.DEEP; GLASS = t.BUBBLE; TEXT = t.BUBBLE_TEXT; DIM = t.BUBBLE_DIM; CLEAN = t.clean; if (R.glass) Object.assign(R.glass, { ACC, HOT, MID, DEEP, GLASS, TEXT, DIM }); }; if (R.theme) { sync(R.theme); R.theme.on(sync); } }
   const CORAL = '#ff8a7a', NOTE = '#e9a196';
   // "Jarvis UI" exists only in the clean themes (theme.js), where it is the computer's sans-serif.
   const MONO = '"Jarvis UI", "Martian Mono", "Jarvis Arabic", ui-monospace, monospace';
@@ -56,7 +56,7 @@
     const path = o.path || steppedPath(x, y, w, h, o.corner ?? 8, o.tail), edge = o.edge || ACC;
     c.save();
     c.fillStyle = GLASS; c.shadowColor = 'rgba(0,0,0,0.35)'; c.shadowBlur = 14; c.shadowOffsetY = 4; c.fill(path);
-    if (CLEAN) { c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0; c.strokeStyle = o.edge ? rgba(edge, 0.9) : 'rgba(255,255,255,0.14)'; c.lineWidth = 1; c.stroke(path); c.restore(); return; }
+    if (CLEAN) { c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0; c.restore(); return; }
     c.shadowColor = rgba(edge, 0.7); c.shadowBlur = 8; c.shadowOffsetY = 0; c.strokeStyle = edge; c.lineWidth = 1.5; c.globalAlpha *= 0.9; c.stroke(path);
     if (o.glint !== false && w > 24) { c.globalAlpha *= 0.6; c.shadowBlur = 0; c.strokeStyle = '#ffffff'; c.lineWidth = 1; c.beginPath(); c.moveTo(x + 12, y + 1.5); c.lineTo(x + Math.min(w * 0.45, 90), y + 1.5); c.stroke(); }
     c.restore();

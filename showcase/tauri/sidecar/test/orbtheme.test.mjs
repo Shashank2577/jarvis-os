@@ -19,8 +19,10 @@ assert.equal(themeOf({ theme: 'terminal' }), 'terminal');
 assert.equal(themeOf({ theme: 'vaporwave' }), 'graphite');
 assert.deepEqual(THEMES.map(([id]) => id), ['terminal', 'graphite', 'midnight', 'light']);
 { const c = {}; assert.equal(setTheme(c, 'light'), true); assert.equal(c.theme, 'light'); assert.equal(setTheme(c, 'x'), false); assert.equal(c.theme, 'light'); }
-assert.equal(accentNow({}), DEFAULT_ACCENT);
-assert.equal(accentNow({ accent: 'red' }), DEFAULT_ACCENT);
+assert.equal(accentNow({ theme: 'terminal' }), DEFAULT_ACCENT);
+assert.equal(accentNow({ theme: 'terminal', accent: 'red' }), DEFAULT_ACCENT);
+assert.equal(accentNow({}), '#f2f5f7', 'the clean themes are white ink until a colour is picked');
+assert.equal(accentNow({ accent: '#7CC8FF' }), '#7cc8ff');
 assert.equal(accentOf(' #FF8AD1 '), '#ff8ad1');
 for (const bad of ['#fff', 'ff8ad1', '#ff8ad1; x', 'url(x)', null, 7]) assert.equal(accentOf(bad), null, String(bad));
 const cfg = {};
@@ -118,4 +120,8 @@ for (const [id] of THEMES) if (id !== 'terminal') assert.match(themesCss, new Re
 for (const page of ['panel/index.html', 'onboarding/index.html']) assert.match(src(page), /themes\.css/, `${page} loads the themes`);
 assert.match(src('jarvis/host.js'), /Jarvis\.theme\?\.setTheme\(m\.theme\)/);
 assert.match(src('jarvis/ink.js'), /const flock = orbStyle\(\) && !reduced\(\)/, 'bar charts gather from dots only with the orb');
+assert.match(src('jarvis/ink.js'), /R\.orb\.flock\(spots\.length/, 'the dots come from the orb itself');
+assert.match(src('jarvis/orb.js'), /flock\(n, at, o = \{\}\)/);
+assert.match(src('jarvis/agent.js'), /k\.form !== 'cursor' && !k\.vector/, 'the orb keeps its body while it draws');
+assert.equal(T.BUBBLE_TEXT, '#14161a', 'clean themes: light bubbles with dark words');
 console.log('themes ok');

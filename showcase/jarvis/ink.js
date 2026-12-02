@@ -652,13 +652,17 @@
     const c = add({ z: 2, part: m.part, card: true, kind: m.kind, cw: 0, ch: 0, p: 0, done: 0, w, h, ox: x, oy: y, k, deep, sy: 0, scrollMax: Math.max(0, full - h), color: tone(m.tone), live: o.live, box: () => [x - 4, y - 4, w + 8, h + 14],
       draw(b, l, t) {
         if (this.cw < 4) return;
-        chrome(b, x, y, this.cw, this.ch, { edge: o.edge ? colorOf(this, this.color) : ACC });
+        chrome(b, x, y, this.cw, this.ch, { edge: o.edge ? colorOf(this, this.color) : CLEAN ? null : ACC });
         if (this.p < 1) return;
         if (bar) {
+          // Clean themes: no bar, just the title at the left in the card's own type; the buttons stay, quietly.
+          if (CLEAN) { if (o.title) typed(b, ellipsize(String(o.title), w - 130, `600 12px ${MONO}`), x + 14, y + 18, `600 12px ${MONO}`, TEXT, (t - this.done) / 0.4); }
+          else {
           b.fillStyle = (window.Jarvis.theme?.rgba(0.06) ?? 'rgba(120,255,226,0.06)'); b.fillRect(x + 2, y + 2, w - 4, bar - 2);
           b.fillStyle = DEEP; b.fillRect(x + 2, y + bar, w - 4, 1);
           [0, 1].forEach((k) => { b.fillStyle = k ? DEEP : ACC; b.fillRect(x + 12 + k * 12, y + 11, 5, 5); });
-          if (o.title) typed(b, ellipsize(String(o.title).toLowerCase(), w - 206, `500 10px ${MONO}`), x + w / 2, y + 17, `500 10px ${MONO}`, DIM, (t - this.done) / 0.4, { anchor: 'middle' });
+          }
+          if (o.title && !CLEAN) typed(b, ellipsize(String(o.title).toLowerCase(), w - 206, `500 10px ${MONO}`), x + w / 2, y + 17, `500 10px ${MONO}`, DIM, (t - this.done) / 0.4, { anchor: 'middle' });
           // pin: a pixel pushpin with the full-screen and close buttons, drawn like them; pinned, it sits on a lit tile
           // (the filled-button look), so the state shows by shape as well as colour. The card stays until its ×.
           pinIcon(b, x + w - 70, y + 13, this);
@@ -1305,37 +1309,39 @@
     const rowH = names.map((r) => Math.max(26, r.length * LH + 10)), tops = []; let yy = 12; for (const rh of rowH) { tops.push(yy); yy += rh; }
     const h = 26 + yy + 12, axis = handLine([x0 - 1, 8], [x0 - 1, yy + 4], { jitter: 0.3, bow: 0.004 });
     let ax = 0;
-    // With the orb, each bar is first a flock of its dots: they drift in from all over the card, settle into the
-    // bar's shape, and the bar fills in under them. (The LED JARVIS keeps the plain grow.)
-    const flock = orbStyle() && !reduced(), FLY = 0.85, hsh = (i, s) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
+    // With the orb, the bars are made of its dots: they leave the orb, settle into each bar's shape, and the bar fills
+    // in under them. (The LED JARVIS keeps the plain grow, with the pen drawing the axis.)
+    const flock = orbStyle() && !reduced(), FLY = 1.15, spots = [];
     const c = await card(m, w, h, function (b, l, t, x, y, age) {
-      pen(b, l, this, placed(this, 'ax', axis, x, y), ax, MID, { key: 'ax', w: 2.2 });
+      if (!CLEAN) pen(b, l, this, placed(this, 'ax', axis, x, y), ax, MID, { key: 'ax', w: 2.2 });
+      // Clean themes: names at the left, values in a column at the right, round-ended bars between them.
+      const bx0 = CLEAN ? x + 16 + labW + 12 : x + x0, len = CLEAN ? w - (16 + labW + 12) - 12 - valW - 16 : track;
+      if (flock && !this.fl && age > 0.1 && R.orb?.flock) {
+        bars.forEach((q, i) => { const full = Math.max(2, (q.value / top) * len), cols = Math.max(2, Math.round(full / 5)); for (let cI = 0; cI < cols; cI++) for (let r = 0; r < 3; r++) spots.push([i, ((cI + 0.5) / cols) * full, ((r + 0.5) / 3) * BH]); });
+        this.fl = R.orb.flock(spots.length, (k) => this.at?.[k], { dur: FLY, hold: 0.25, ink: CLEAN ? null : undefined });
+      }
+      // Where each dot is going, on screen (the card may be moved or zoomed while they fly).
+      if (this.fl && this.fl.t < FLY + 1.2) { touch(0.1); this.at = spots.map(([i, px, py]) => { const r = xf(this, [bx0 + px, y + tops[i] + rowH[i] / 2 - BH / 2 + py, 0, 0]); return [r[0], r[1]]; }); }
       bars.forEach((q, i) => {
-        const mid = y + tops[i] + rowH[i] / 2, fly = age - 0.15 - i * 0.07;
-        if (flock && fly > 0 && fly < FLY + 0.45) {
-          const full = Math.max(2, (q.value / top) * track), cols = Math.max(2, Math.round(full / 5)), fade = 1 - clamp((fly - FLY) / 0.4, 0, 1);
-          b.fillStyle = tone(q.tone); touch(0.1);
-          for (let cI = 0; cI < cols; cI++) for (let r = 0; r < 3; r++) {
-            const n = i * 997 + cI * 3 + r, u = ease(clamp((fly - hsh(n, 3) * 0.3) / (FLY - 0.3), 0, 1));
-            const tx = x + x0 + ((cI + 0.5) / cols) * full, ty = mid - BH / 2 + ((r + 0.5) / 3) * BH;
-            const sx = x + hsh(n, 1) * w, sy = y + hsh(n, 2) * (h - 26), bend = Math.sin(u * Math.PI) * (hsh(n, 4) - 0.5) * 46;
-            b.globalAlpha = Math.min(1, u * 1.6 + 0.15) * fade * Math.min(1, fly / 0.15);
-            b.beginPath(); b.arc(sx + (tx - sx) * u + bend, sy + (ty - sy) * u - bend * 0.6, 1.9 - 0.4 * u, 0, 6.2832); b.fill();
-          }
-          b.globalAlpha = 1;
-        }
-        const a = age - (flock ? 0.15 + FLY - 0.2 : 0.25) - i * (flock ? 0.07 : 0.08);
-        names[i].forEach((r, k) => typed(b, r, x + 16 + labW, mid + 4 - ((names[i].length - 1) * LH) / 2 + k * LH, TD, TEXT, (age - i * 0.05) / 0.3, { anchor: 'end' }));
+        const mid = y + tops[i] + rowH[i] / 2, a = age - (flock ? 0.1 + FLY - 0.15 : 0.25) - i * (flock ? 0.03 : 0.08);
+        if (CLEAN) names[i].forEach((r, k) => typed(b, r, x + 16, mid + 4 - ((names[i].length - 1) * LH) / 2 + k * LH, TD, DIM, (age - i * 0.05) / 0.3));
+        else names[i].forEach((r, k) => typed(b, r, x + 16 + labW, mid + 4 - ((names[i].length - 1) * LH) / 2 + k * LH, TD, TEXT, (age - i * 0.05) / 0.3, { anchor: 'end' }));
         if (a <= 0) return;
-        const u = reduced() ? 1 : ease(clamp(a / 0.5, 0, 1)), full = Math.max(2, (q.value / top) * track), bw = Math.max(2, full * u), col = tone(q.tone);
+        const u = reduced() ? 1 : ease(clamp(a / (flock ? 0.35 : 0.5), 0, 1)), full = Math.max(2, (q.value / top) * len), bw = flock ? full : Math.max(2, full * u), col = tone(q.tone);
         if (u < 1) touch(0.1);
-        b.fillStyle = col; b.fillRect(x + x0, mid - BH / 2, bw, BH);
-        b.fillStyle = 'rgba(255,255,255,0.45)'; b.fillRect(x + x0, mid - BH / 2, bw, 1.5); b.fillStyle = 'rgba(3,39,34,0.3)'; b.fillRect(x + x0, mid + BH / 2 - 1.5, bw, 1.5);
-        if (u >= 1) typed(b, vals[i], x + x0 + full + 8, mid + 4, TD1, TEXT, (a - 0.5) / 0.25);
+        b.save(); if (flock) b.globalAlpha *= u;
+        b.fillStyle = col;
+        if (CLEAN) b.fill(window.Jarvis.theme.round(bx0, mid - BH / 2, bw, BH, 3));
+        else { b.fillRect(bx0, mid - BH / 2, bw, BH); b.fillStyle = 'rgba(255,255,255,0.45)'; b.fillRect(bx0, mid - BH / 2, bw, 1.5); b.fillStyle = 'rgba(3,39,34,0.3)'; b.fillRect(bx0, mid + BH / 2 - 1.5, bw, 1.5); }
+        b.restore();
+        if (CLEAN) typed(b, vals[i], x + w - 16, mid + 4, TD, TEXT, (a - 0.1) / 0.25, { anchor: 'end' });
+        else if (u >= 1) typed(b, vals[i], bx0 + full + 8, mid + 4, TD1, TEXT, (a - 0.5) / 0.25);
       });
     }, { title: m.title || 'bars' });
-    const [x, y] = [markBox(c)[0] + 4, markBox(c)[1] + 4 + 26];
-    await trace(axis.map(([px, py]) => [px + x, py + y]), 0.4, (e) => (ax = e));
+    if (!CLEAN) {
+      const [x, y] = [markBox(c)[0] + 4, markBox(c)[1] + 4 + 26];
+      await trace(axis.map(([px, py]) => [px + x, py + y]), 0.4, (e) => (ax = e));
+    } else await sleep(flock ? (FLY + 0.5) * 1000 : 600);
     sfx('blip'); touch(1 + bars.length * 0.08);
   }
 

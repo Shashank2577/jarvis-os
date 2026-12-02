@@ -393,9 +393,9 @@
     // Bubble text: Martian Mono (0.7 em per letter), sized to the bubble's line grid.
     const fontPx = (t) => Math.round(CH * t * 0.64 * 2) / 2;
     const colW = (t) => fontPx(t) * 0.7 + 0.35;
-    const TEXT_INK = '#dcfff6';
-    let TEXT_ACCENT = '#78ffe2';
-    { const sync = (t) => { TEXT_ACCENT = t.ACC; }; if (R.theme) { sync(R.theme); R.theme.on(sync); } } // Settings > Appearance > Colour
+    let TEXT_INK = '#dcfff6', TEXT_ACCENT = '#78ffe2', TEXT_NEW = '#ffffff';
+    // In the clean themes the bubble is light: dark words, and a new letter comes in grey, not white.
+    { const sync = (t) => { TEXT_INK = t.BUBBLE_TEXT ?? '#dcfff6'; TEXT_ACCENT = t.clean ? '#3a404a' : t.ACC; TEXT_NEW = t.clean ? '#9aa1ab' : '#ffffff'; }; if (R.theme) { sync(R.theme); R.theme.on(sync); } } // Settings > Appearance > Colour
     const T = () => clamp(k.P * 0.42, 1.4, 2.4);
     const G = R.glass;
     // Padding inside a bubble. The thinking tag is slim, one line, with its three dots before the words.
@@ -759,7 +759,7 @@
           if (f !== curFont) { tctx.font = f; curFont = f; }
           const age = ph ? 9 : now - (bb.at[idx] ?? 0), x = j * cw + (em ? cw * 0.15 : 0), y = cy;
           const marked = md && st & (md.CODE | md.LINK);
-          tctx.fillStyle = age < 0.12 ? '#ffffff' : marked ? accent : ink;
+          tctx.fillStyle = age < 0.12 ? TEXT_NEW : marked ? accent : ink;
           tctx.fillText(ch, x, y);
           if (md && st & md.LINK) tctx.fillRect(x, cy + lh * 0.36, cw, Math.max(1, t * 0.4));
           if (em) j += em.n - 1;
@@ -928,7 +928,8 @@
             pen.home = [station.x ?? m.x, station.y ?? m.y]; pen.follow = !!station.byCursor; pen.tip = [m.x - ox, m.y - oy]; pen.held = true;
             presence.summoned = true; fol.on = false; station.moving = station.rush = false; m.drive = penDrive;
           }
-          if (k.form !== 'cursor') await k.morph?.('cursor');
+          // The orb draws as itself (its dots go to the card); every other look becomes the small pointer.
+          if (k.form !== 'cursor' && !k.vector) await k.morph?.('cursor');
         },
         move: (x, y) => penFly(x, y),
         // A hop, not a glide: it blinks out and comes back on with its tip at (x, y).

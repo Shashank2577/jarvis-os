@@ -63,8 +63,43 @@
     }
   }
 
+  // Flocks: dots that leave the orb for points on screen (a chart's bars), hold there while the real thing fades in
+  // under them, then go. One material: what it draws is made of what it is.
+  let flocks = [], centre = [0, 0, 0];
+  const easeIO = (u) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
+  function paintFlocks(ctx, dt, ink) {
+    flocks = flocks.filter((f) => f.t < f.dur + f.hold + 0.5);
+    for (const f of flocks) {
+      f.t += dt;
+      const out = 1 - clamp((f.t - f.dur - f.hold) / 0.35, 0, 1);
+      ctx.fillStyle = f.ink ?? ink;
+      for (let i = 0; i < f.n; i++) {
+        const to = f.at(i); if (!to) continue;
+        const h = hash(i, 5), u = easeIO(clamp((f.t - h * f.dur * 0.45) / (f.dur * 0.55), 0, 1));
+        const a0 = hash(i, 6) * 6.2832, r0 = centre[2] * 0.36, sx = centre[0] + Math.cos(a0) * r0, sy = centre[1] + Math.sin(a0) * r0;
+        const bend = Math.sin(u * Math.PI) * (hash(i, 7) - 0.5) * 70;
+        const dx = to[0] - sx, dy = to[1] - sy, d = Math.hypot(dx, dy) || 1;
+        ctx.globalAlpha = Math.min(1, 0.25 + u) * out * Math.min(1, f.t / 0.12);
+        ctx.beginPath(); ctx.arc(sx + dx * u - (dy / d) * bend, sy + dy * u + (dx / d) * bend, 1.7, 0, 6.2832); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   R.orb = {
     ready: !!T?.MODE_FRAMES,
+    /**
+     * Sends n dots from the orb to at(i) → [x, y] on screen (asked every frame, so the target may move). dur: seconds
+     * to get there; hold: seconds they stay before fading. Returns the flock ({ t, dur }).
+     */
+    flock(n, at, o = {}) { const f = { n, at, t: 0, dur: o.dur ?? 1.1, hold: o.hold ?? 0.3, ink: o.ink ?? null }; flocks.push(f); return f; },
+    /** The screen area the flocks cover, [x0, y0, x1, y1], or null with none: whoever clears the canvas clears this too. */
+    cover() {
+      if (!flocks.length) return null;
+      let x0 = centre[0], y0 = centre[1], x1 = x0, y1 = y0;
+      for (const f of flocks) for (let i = 0; i < f.n; i++) { const p = f.at(i); if (!p) continue; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+      return [x0 - 60, y0 - 60, x1 + 60, y1 + 60];
+    },
     stateOf,
     /** How far the picture reaches from the centre, in px, for a body of radius rad (the halo included). */
     reach: (rad, cursor) => (cursor ? 26 : rad * 1.8),
@@ -101,9 +136,11 @@
         g.addColorStop(0.62, th ? th.rgba(0.32 * ease, 0) : `rgba(4,16,18,${0.32 * ease})`);
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(lx, ly, size * 0.8, 0, 6.2832); ctx.fill();
+        // A colour glows; white would only fog, so a near-grey accent gets a fraction of it.
+        const pc = th?.pal?.[3] ?? [120, 255, 226], gk = (0.3 + 0.7 * ((Math.max(...pc) - Math.min(...pc)) / Math.max(1, ...pc)));
         const glow = ctx.createRadialGradient(lx, ly, 0, lx, ly, size * 0.78);
-        glow.addColorStop(0, th ? th.rgba((0.34 + 0.2 * clamp(voice, 0, 1)) * ease) : 'rgba(120,255,226,0.34)');
-        glow.addColorStop(0.5, th ? th.rgba((0.13 + 0.08 * clamp(voice, 0, 1)) * ease) : 'rgba(120,255,226,0.13)');
+        glow.addColorStop(0, th ? th.rgba((0.34 + 0.2 * clamp(voice, 0, 1)) * ease * gk) : 'rgba(120,255,226,0.34)');
+        glow.addColorStop(0.5, th ? th.rgba((0.13 + 0.08 * clamp(voice, 0, 1)) * ease * gk) : 'rgba(120,255,226,0.13)');
         glow.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(lx, ly, size * 0.78, 0, 6.2832); ctx.fill();
@@ -115,6 +152,8 @@
       if (me.prev && me.fade < 1) dots(ctx, lx, ly, size, me.prev, me.clock, a * (1 - me.fade), fx, ink, hot);
       dots(ctx, lx, ly, size, me.state, me.clock, a * me.fade, fx, ink, hot);
       ctx.restore();
+      centre = [lx, ly, size];
+      if (flocks.length) { ctx.save(); paintFlocks(ctx, dt, ink); ctx.restore(); }
     },
   };
 })();

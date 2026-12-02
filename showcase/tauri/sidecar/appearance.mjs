@@ -7,13 +7,15 @@ export const DEFAULT_STYLE = 'led';
 export const THEMES = [['terminal', 'Terminal'], ['graphite', 'Graphite'], ['midnight', 'Midnight'], ['light', 'Light']];
 export const DEFAULT_THEME = 'graphite';
 export const DEFAULT_ACCENT = '#78ffe2';
+// Until a colour is chosen, the clean themes draw in white (one ink, like the orb's dots); Terminal keeps its teal.
+export const MONO_ACCENT = '#f2f5f7';
 
 /** '#rrggbb' (any case, spaces around it) as lower case, or null for anything else. */
 export const accentOf = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : null);
 /** The stored style; a hand-edited unknown one reads as the default. */
 export const styleOf = (config) => (STYLES.some(([id]) => id === config?.jarvisStyle) ? config.jarvisStyle : DEFAULT_STYLE);
 /** The stored accent; a hand-edited bad one reads as the default. */
-export const accentNow = (config) => accentOf(config?.accent) ?? DEFAULT_ACCENT;
+export const accentNow = (config) => accentOf(config?.accent) ?? (themeOf(config) === 'terminal' ? DEFAULT_ACCENT : MONO_ACCENT);
 /** The stored theme; a hand-edited unknown one reads as the default. */
 export const themeOf = (config) => (THEMES.some(([id]) => id === config?.theme) ? config.theme : DEFAULT_THEME);
 /** Sets the theme on config. False when it isn't one. */

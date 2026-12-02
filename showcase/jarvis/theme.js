@@ -30,6 +30,11 @@
     get GLASS() { return T.name === 'terminal' ? 'rgba(6,22,24,0.94)' : T.name === 'midnight' ? 'rgba(13,16,28,0.94)' : 'rgba(20,21,24,0.94)'; },
     get TEXT() { return T.clean ? '#f2f3f5' : '#dcfff6'; },
     get DIM() { return T.clean ? '#9a9fa8' : '#8ab8b0'; },
+    // Speech bubbles and tags: in the clean themes they are light with dark words, so what Jarvis says stands apart
+    // from the dark cards it draws.
+    get BUBBLE() { return T.clean ? 'rgba(241,243,245,0.97)' : T.GLASS; },
+    get BUBBLE_TEXT() { return T.clean ? '#14161a' : T.TEXT; },
+    get BUBBLE_DIM() { return T.clean ? '#5d646f' : T.DIM; },
     /** A rounded box as a Path2D (the clean skin's shape wherever the terminal skin steps its corners). */
     round(x, y, w, h, r = 10) {
       const p = new Path2D(), k = Math.max(0, Math.min(r, w / 2, h / 2));

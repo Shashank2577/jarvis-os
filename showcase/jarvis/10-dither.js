@@ -507,6 +507,9 @@
           const e = Jarvis.orb.reach(R, form === 'cursor');
           const x0 = clamp(Math.floor((bx - e) / P), 0, gw - 1), x1 = clamp(Math.ceil((bx + e) / P), 0, gw - 1), y0 = clamp(Math.floor((by - e) / P), 0, gh - 1), y1 = clamp(Math.ceil((by + e) / P), 0, gh - 1);
           if (x0 < dx0) dx0 = x0; if (x1 > dx1) dx1 = x1; if (y0 < dy0) dy0 = y0; if (y1 > dy1) dy1 = y1;
+          // Dots on their way to a chart: that area is repainted too.
+          const fc = Jarvis.orb.cover();
+          if (fc) { dx0 = Math.min(dx0, clamp(Math.floor(fc[0] / P), 0, gw - 1)); dy0 = Math.min(dy0, clamp(Math.floor(fc[1] / P), 0, gh - 1)); dx1 = Math.max(dx1, clamp(Math.ceil(fc[2] / P), 0, gw - 1)); dy1 = Math.max(dy1, clamp(Math.ceil(fc[3] / P), 0, gh - 1)); }
           return;
         }
         // The globe's points overlap (the brightest wins); a character is drawn in layers (the last one wins).
@@ -564,7 +567,8 @@
         // Drawn off the grid (the orb): there is no still picture of it for anything else to draw.
         get vector() { return orbOn(); },
         // From the cursor form's arrow tip to the body point (the pen draws with the tip), and the size the user picked.
-        get tip() { return [AX * P, AY * P]; },
+        // The orb keeps its body while it draws, and sits down and right of the point it's working on.
+        get tip() { return orbOn() && form !== 'cursor' ? [R + 14, R + 14] : [AX * P, AY * P]; },
         get userForm() { return userForm; },
         morph: (to) => morph(to),
       };
