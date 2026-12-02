@@ -862,7 +862,8 @@
             else if (q.size === 2 && q.life > 0.45) { put(gx, gy, q.lvl); put(gx - 1, gy, q.lvl - 1); put(gx + 1, gy, q.lvl - 1); put(gx, gy - 1, q.lvl - 1); put(gx, gy + 1, q.lvl - 1); }
             else put(gx, gy, q.lvl);
           }
-          if (act && act.a > 0.18 && act.a < act.dur - 0.15 && !plug?.calm?.()) {
+          // The orb acts a feeling out with its own dots: no LED readout beside it.
+          if (act && act.a > 0.18 && act.a < act.dur - 0.15 && !plug?.calm?.() && !orbOn()) {
             const icon = { wave: 'heart', hype: 'bolt', remind: act.a % 1.2 < 0.6 ? 'excl' : 'clock', upset: 'anger', motivate: 'flame' }[A];
             const side = A === 'remind' && hands[0].x > hands[1].x - R ? -1 : 1;
             const sf = env.safe ?? {}, top = Math.ceil(((sf.top ?? 0) + R * 0.9) / P);

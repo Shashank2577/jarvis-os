@@ -755,7 +755,8 @@
     const build = async () => {
       if (o.build === false || !orbStyle() || reduced() || !R.orb?.flock) return;
       const pts = thin(sample(99), 520);
-      c.feed = now() + 9;
+      // A model keeps turning: it is built once, and its moving parts aren't chased with more dots.
+      if (o.feed !== false) c.feed = now() + 9;
       if (pts.length < 12) return;
       send(pts, BUILD, 0.3); c.veil = now() + BUILD - 0.15; touch(BUILD + 1);
       await sleep((BUILD - 0.15) * 1000);
@@ -1156,7 +1157,7 @@
         for (let i = 0; i < f.lv.length; i++) { const v = f.lv[i]; if (!v) continue; const gx = i % f.gw, gy = (i / f.gw) | 0; if ((B4[(gy % 4) * 4 + (gx % 4)] + 0.5) / 16 > u * 1.05) continue; b.fillStyle = LED[v]; b.fillRect(x + 12 + gx * 3, y + 6 + gy * 3, 3, 3); }
         // Labels follow their parts as it turns; one that would land on another this frame waits its turn.
         if (u >= 1) { const took = []; for (const lab of f.labels) { const lx = x + 12 + lab.x, ly = y + 6 + lab.y, r = [lx - 2, ly - 14, textW(lab.text, `600 10px ${MONO}`) + 10, 16]; if (took.some((q) => overlap(q, r) > 0)) continue; took.push(r); b.fillStyle = ACC; b.fillRect(lx - 1.5, ly - 1.5, 3, 3); typed(b, lab.text, lx + 6, ly - 4, `600 10px ${MONO}`, TEXT, 1, { rim: 3 }); } }
-      }, { title: m.title || m.label || 'model', live: () => !!view3d && !reduced() });
+      }, { title: m.title || m.label || 'model', live: () => !!view3d && !reduced(), feed: false });
       sfx('scan');
     },
     table: (m) => drawTable(m),

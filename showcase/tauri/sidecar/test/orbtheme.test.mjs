@@ -139,6 +139,9 @@ console.log('themes ok');
   assert.match(inkJs, /if \(veil > 0\) inner\.call\(this, b, l, t, x, y \+ bar - this\.sy, t - this\.done\)/, 'hidden while they fly');
   assert.match(inkJs, /send\(thin\(sample\(t - this\.done\), 140\), 0\.5, 0\.12\)/, 'what is drawn later gets its dots too');
   assert.match(inkJs, /title: m\.title \|\| 'bars', build: false/, 'bars keep their own build');
+  assert.match(inkJs, /if \(o\.feed !== false\) c\.feed = now\(\) \+ 9;/, 'a turning model is built once, not chased');
+  assert.match(inkJs, /live: \(\) => !!view3d && !reduced\(\), feed: false/);
+  assert.match(kit, /!plug\?\.calm\?\.\(\) && !orbOn\(\)\) \{/, 'no LED readout beside the orb');
   assert.match(inkJs, /heard\(text\) \{/);
   assert.match(src('jarvis/glass.js'), /roundPath\(x, y, w, h, c, null\)/, 'clean bubbles have no tail'); }
 console.log('study design ok');
