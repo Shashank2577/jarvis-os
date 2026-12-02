@@ -142,6 +142,9 @@ console.log('themes ok');
   assert.match(inkJs, /if \(o\.feed !== false\) c\.feed = now\(\) \+ 9;/, 'a turning model is built once, not chased');
   assert.match(inkJs, /live: \(\) => !!view3d && !reduced\(\), feed: false/);
   assert.match(kit, /!plug\?\.calm\?\.\(\) && !orbOn\(\)\) \{/, 'no LED readout beside the orb');
+  assert.match(src('jarvis/minis.js'), /if \(orbLook\(\)\) return miniOrb\(ctx, /, 'agents are small orbs with the orb');
+  assert.match(src('jarvis/ask-bar.js'), /put\(R\.askBarPlace\(cursor, size, bounds\(\), orbArea\(\)\)\)/, 'the ask bar keeps off the orb');
+  assert.match(kit, /get body\(\) \{ return orbOn\(\) && pres\.state !== 'hidden'/);
   assert.match(inkJs, /heard\(text\) \{/);
   assert.match(src('jarvis/glass.js'), /roundPath\(x, y, w, h, c, null\)/, 'clean bubbles have no tail'); }
 console.log('study design ok');

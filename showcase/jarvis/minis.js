@@ -123,7 +123,36 @@
   const blinkAt = (T, seed) => ((T + seed * 1.7) % 3.4) < 0.12;
 
   /** Draws one frame of a mini on a canvas of size x size CSS px. t: seconds in this pose; time: a shared clock. */
+  // With the orb as the character, an agent is a small ring of dots like it, not the LED blob: turning with one
+  // bright dot while it works, breathing while it waits for you, whole with a dot inside when done, broken and dim
+  // when it failed or was stopped. It hatches from scattered dots and stretches a little as it flies.
+  const orbLook = () => !!R.tiles?.some((q) => q.creature?.orb);
+  function miniOrb(ctx, { size, dpr, pose, t, time, vx, vy, reduce, seed }) {
+    const th = R.theme, T = reduce ? 0 : time, N = size >= 36 ? 16 : 12, cx = size / 2, cy = size / 2;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    const ink = th?.HOT ?? '#ffffff', dim = th?.rgba ? th.rgba(0.35) : 'rgba(255,255,255,0.35)';
+    let rad = size * 0.3, spin = 0, gather = 1, sx = 1, rot = 0, lead = -1, gap = 0, alpha = 1, core = false;
+    if (pose === 'hatch') gather = reduce ? 1 : clamp(t / 0.6, 0, 1);
+    else if (pose === 'fly') { const sp = Math.hypot(vx, vy); sx = 1 + clamp(sp / 1600, 0, 0.3); rot = sp > 1 ? Math.atan2(vy, vx) : 0; spin = T * 3; }
+    else if (pose === 'work') { spin = T * 1.4 + seed; lead = Math.floor(((T * 9 + seed * 7) % N + N) % N); }
+    else if (pose === 'wait') rad *= 1 + (reduce ? 0 : Math.sin(T * 3.2 + seed) * 0.1);
+    else if (pose === 'done') core = true;
+    else if (pose === 'fail' || pose === 'stop') { gap = Math.round(N * 0.3); alpha = 0.6; }
+    const dot = Math.max(1.1, size * 0.052);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(sx, 1 / Math.sqrt(sx)); ctx.globalAlpha = alpha;
+    for (let i = 0; i < N - gap; i++) {
+      const a = spin + (i / N) * Math.PI * 2 - Math.PI / 2, far = (1 - gather) * size * 0.25 * (((i * 7 + 3) % 5) / 4 - 0.3);
+      const d = rad * (0.35 + 0.65 * gather) + far, hot = i === lead || pose === 'done' || pose === 'fly';
+      ctx.fillStyle = hot || lead < 0 ? ink : dim;
+      if (lead >= 0 && !hot) { const back = (lead - i + N) % N; ctx.fillStyle = back < 4 ? ink : dim; ctx.globalAlpha = alpha * (back < 4 ? 1 - back * 0.18 : 1); } else ctx.globalAlpha = alpha * (0.55 + 0.45 * gather);
+      ctx.beginPath(); ctx.arc(Math.cos(a) * d, Math.sin(a) * d, i === lead ? dot * 1.35 : dot, 0, Math.PI * 2); ctx.fill();
+    }
+    if (core) { ctx.globalAlpha = alpha; ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(0, 0, dot * 1.7, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
   function draw(ctx, { size = 32, dpr = 1, pose = 'work', t = 0, time = 0, glyph = null, vx = 0, vy = 0, squash = 0, reduce = false, seed = 0 } = {}) {
+    if (orbLook()) return miniOrb(ctx, { size, dpr, pose, t, time, vx, vy, reduce, seed });
     const G = R.glass, S = size * dpr, cell = Math.max(3, Math.round(2 * dpr)), T = reduce ? 0 : time;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);

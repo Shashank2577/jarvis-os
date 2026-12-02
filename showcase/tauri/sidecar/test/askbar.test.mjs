@@ -78,5 +78,18 @@ console.log('askbar tests: passed');
   bar.close();
   open(); ta.value = '   '; now = 3000; ta.on.blur();
   open(); assert.equal(bar.value, '', 'nothing but spaces is not kept');
-  console.log('askbar click-away tests: passed');
+  // The orb's body is bigger than a cursor: the field keeps off it (below, else above, else beside).
+{
+  const P = (cursor, avoid, bounds = B, size = [320, 38]) => Array.from(window.Jarvis.askBarPlace(cursor, size, bounds, avoid));
+  const hits = ([x, y], a, [w, h] = [320, 38]) => x < a[2] && x + w > a[0] && y < a[3] && y + h > a[1];
+  const orb = [360, 260, 440, 340];
+  assert.ok(hits(place([400, 300]), orb), 'beside the cursor it would cover the orb');
+  const below = P([400, 300], orb);
+  assert.ok(!hits(below, orb) && below[1] >= orb[3], 'moved below the orb');
+  const low = [360, B.b - 90, 440, B.b - 10], above = P([400, B.b - 50], low);
+  assert.ok(!hits(above, low) && above[1] + 38 <= low[1], 'no room below: above it');
+  assert.deepEqual(P([100, 100], orb), place([100, 100]), 'an orb elsewhere changes nothing');
+  assert.deepEqual(P([400, 300], null), place([400, 300]), 'no orb: as before');
+}
+console.log('askbar click-away tests: passed');
 }

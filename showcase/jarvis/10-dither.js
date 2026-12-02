@@ -619,6 +619,8 @@
         get style() { return style; },
         setStyle(s) { style = s === 'orb' ? 'orb' : 'led'; jst.orb = null; },
         get orb() { return orbOn(); },
+        /** The orb's centre and radius on screen, [x, y, r], while it is the character and shown; else null. */
+        get body() { return orbOn() && pres.state !== 'hidden' && form !== 'cursor' ? [m.x, m.y, R * 1.15] : null; },
         resize(env) {
           lastEnv = env;
           const S = Jarvis.unit(env);

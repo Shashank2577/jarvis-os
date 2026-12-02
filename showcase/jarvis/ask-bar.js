@@ -10,12 +10,21 @@
   // Clear of the arrow: right of it and just below its tip, or left of it and above near the screen's edges.
   const AHEAD = 18, BELOW = 8, BEHIND = 8;
   // Where its top-left goes for a cursor [x, y], its size [w, h] and the room it may use { l, t, r, b }.
-  R.askBarPlace = (cursor, size, bounds) => {
+  // avoid: an area [x0, y0, x1, y1] it keeps off (the orb's body, which is bigger than a cursor): moved below it,
+  // else above, else to whichever side has the room.
+  R.askBarPlace = (cursor, size, bounds, avoid = null) => {
     const [cx, cy] = cursor, [w, h] = size;
     let x = cx + AHEAD, y = cy + BELOW;
     if (x + w > bounds.r) x = cx - BEHIND - w;
     if (y + h > bounds.b) y = cy - BELOW - h;
-    return [Math.round(Math.max(bounds.l, Math.min(x, bounds.r - w))), Math.round(Math.max(bounds.t, Math.min(y, bounds.b - h)))];
+    x = Math.max(bounds.l, Math.min(x, bounds.r - w)); y = Math.max(bounds.t, Math.min(y, bounds.b - h));
+    if (avoid && x < avoid[2] && x + w > avoid[0] && y < avoid[3] && y + h > avoid[1]) {
+      if (avoid[3] + 6 + h <= bounds.b) y = avoid[3] + 6;
+      else if (avoid[1] - 6 - h >= bounds.t) y = avoid[1] - 6 - h;
+      else if (avoid[2] + 6 + w <= bounds.r) x = avoid[2] + 6;
+      else if (avoid[0] - 6 - w >= bounds.l) x = avoid[0] - 6 - w;
+    }
+    return [Math.round(x), Math.round(y)];
   };
   if (typeof document === 'undefined') return;
 
@@ -59,7 +68,9 @@
   const over = (x, y) => x >= at[0] && x <= at[0] + size[0] && y >= at[1] && y <= at[1] + size[1];
   // It holds still while the cursor is on it (so it can be clicked); else it's beside the cursor.
   const held = () => !cursor || over(cursor[0], cursor[1]);
-  const follow = () => { if (!held()) put(R.askBarPlace(cursor, size, bounds())); };
+  // The orb's body, when the orb is the character and on screen: the field keeps off it.
+  const orbArea = () => { const c = R.tiles?.find((q) => q.creature?.orb)?.creature, b = c?.body; return b ? [b[0] - b[2], b[1] - b[2], b[0] + b[2], b[1] + b[2]] : null; };
+  const follow = () => { if (!held()) put(R.askBarPlace(cursor, size, bounds(), orbArea())); };
   // One line, growing to five as you type (then it scrolls).
   const fit = () => {
     ta.style.height = `${LINE}px`;
